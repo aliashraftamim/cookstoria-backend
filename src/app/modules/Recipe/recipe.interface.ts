@@ -23,6 +23,7 @@ export interface IRecipe {
   createdAt: Date;
   updatedAt: Date;
   upVote: number;
+  downVote: number;
   isDeleted?: boolean;
   isPremium?: boolean;
   status?: "publish" | "unpublish";

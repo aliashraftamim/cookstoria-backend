@@ -15,6 +15,18 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.userOpinionsController = void 0;
 const catchAsync_1 = __importDefault(require("../../utils/catchAsync"));
 const recipeComments_service_1 = require("./recipeComments.service");
+const vote = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const { postId, userId, vote: v } = (_a = req.body) !== null && _a !== void 0 ? _a : {};
+    const result = yield recipeComments_service_1.userOpinionsServices.toggleVote(postId, userId, v === -1 ? -1 : 1);
+    res.status(200).json({ success: true, message: "Vote updated", data: result });
+}));
+const comment = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _b;
+    const { postId, userId, comments } = (_b = req.body) !== null && _b !== void 0 ? _b : {};
+    const result = yield recipeComments_service_1.userOpinionsServices.setComment(postId, userId, comments);
+    res.status(200).json({ success: true, message: "Comment saved", data: result });
+}));
 const createRecipeUserOpinion = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield recipeComments_service_1.userOpinionsServices.createCommentUpDownVoteAndRatingsIntoDB(req.body);
     res.status(200).json({
@@ -24,11 +36,9 @@ const createRecipeUserOpinion = (0, catchAsync_1.default)((req, res) => __awaite
     });
 }));
 const removeUserOpinions = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const postId = req.query.postId;
-    const userId = req.query.userId;
     const result = yield recipeComments_service_1.userOpinionsServices.removeUserOpinionsFromRecipeIntoDB({
-        postId,
-        userId,
+        postId: req.query.postId,
+        userId: req.query.userId,
     });
     res.status(200).json({
         success: true,
@@ -37,7 +47,7 @@ const removeUserOpinions = (0, catchAsync_1.default)((req, res) => __awaiter(voi
     });
 }));
 const getComments = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield recipeComments_service_1.userOpinionsServices.getCommentsInfo(req.params.postId);
+    const result = yield recipeComments_service_1.userOpinionsServices.getCommentsInfo(req.params.postId, req.query.userId);
     res.status(200).json({
         success: true,
         message: "Recipe comments successfully retrieved!",
@@ -45,6 +55,8 @@ const getComments = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, vo
     });
 }));
 exports.userOpinionsController = {
+    vote,
+    comment,
     createRecipeUserOpinion,
     removeUserOpinions,
     getComments,

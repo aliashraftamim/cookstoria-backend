@@ -45,4 +45,7 @@ const userOpinionsSchema = new Schema<IUserOpinions>({
   },
 });
 
+userOpinionsSchema.index({ postId: 1, userId: 1 }, { unique: true });
+userOpinionsSchema.index({ postId: 1 });
+
 export const RecipeComments = model("RecipeComments", userOpinionsSchema);

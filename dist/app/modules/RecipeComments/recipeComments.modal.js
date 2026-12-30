@@ -45,4 +45,6 @@ const userOpinionsSchema = new mongoose_1.Schema({
         default: false,
     },
 });
+userOpinionsSchema.index({ postId: 1, userId: 1 }, { unique: true });
+userOpinionsSchema.index({ postId: 1 });
 exports.RecipeComments = (0, mongoose_1.model)("RecipeComments", userOpinionsSchema);

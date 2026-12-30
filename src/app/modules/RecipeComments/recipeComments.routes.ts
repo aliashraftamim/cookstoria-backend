@@ -3,6 +3,8 @@ import { userOpinionsController } from "./recipeComments.controller";
 
 const router = Router();
 
+router.post("/vote", userOpinionsController.vote);
+router.post("/comment", userOpinionsController.comment);
 router.post("/create", userOpinionsController.createRecipeUserOpinion);
 router.get("/:postId", userOpinionsController.getComments);
 

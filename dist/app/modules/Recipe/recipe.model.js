@@ -28,6 +28,7 @@ const recipeSchema = new mongoose_1.Schema({
     },
     createdAt: { type: Date, default: Date.now, required: false },
     upVote: { type: Number, default: 0, required: false },
+    downVote: { type: Number, default: 0, required: false },
     updatedAt: { type: Date, default: Date.now, required: false },
     isDeleted: { type: Boolean, default: false, required: false },
     isPremium: { type: Boolean, default: true, required: false },

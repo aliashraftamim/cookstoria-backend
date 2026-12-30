@@ -3,68 +3,109 @@ import httpStatus from "http-status";
 import AppError from "../../error/appError";
 import { Recipe } from "../Recipe/recipe.model";
 import { User } from "../User/user.model";
-import { IUserOpinions } from "./recipeComments.interface";
 import { RecipeComments } from "./recipeComments.modal";
 
-const createCommentUpDownVoteAndRatingsIntoDB = async (
-  payload: IUserOpinions
-) => {
-  const { postId, userId, upVote, downVote } = payload;
+/**
+ * One "opinion" document per (post, user) holding that user's vote,
+ * comment and rating. All writes are field-scoped upserts so voting
+ * never clobbers a comment and commenting never clobbers a vote.
+ * Vote counts are always recomputed from the opinion documents and
+ * mirrored onto the recipe, so counters can never drift.
+ */
 
-  const isPostExist = await Recipe.findById(postId);
-  if (!isPostExist) {
-    throw new AppError(httpStatus.NOT_FOUND, "Post does not exist!!");
+const assertPostAndUser = async (postId: string, userId: string) => {
+  if (!postId || !userId) {
+    throw new AppError(httpStatus.BAD_REQUEST, "postId and userId are required");
   }
+  const [post, user] = await Promise.all([
+    Recipe.findById(postId).select("_id"),
+    User.isUserExistById(userId as any),
+  ]);
+  if (!post) throw new AppError(httpStatus.NOT_FOUND, "Post does not exist!!");
+  if (!user) throw new AppError(httpStatus.UNAUTHORIZED, "User does not exist!!");
+};
 
-  const isUserExist = await User.isUserExistById(userId as any);
-  if (!isUserExist) {
-    throw new AppError(httpStatus.UNAUTHORIZED, "User does not exist!!");
-  }
-
-  const commentFilter = { postId, userId };
-  const postComment = await RecipeComments.findOne(commentFilter);
-
-  if (postComment) {
-    const update: any = { ...payload };
-    const currentRecipe: any = await RecipeComments.find({ postId });
-    const totalUpVotes = currentRecipe.reduce(
-      (sum: any, recipe: any) => sum + (recipe.upVote || 0),
-      0
-    );
-
-    if (upVote) {
-      update.upVote = 1;
-      update.downVote = 0;
-      await Recipe.findByIdAndUpdate(
-        postId,
-        { upVote: totalUpVotes + 1 },
-        {
-          new: true,
-        }
-      );
-    }
-
-    if (downVote) {
-      update.downVote = 1;
-      update.upVote = 0;
-      await Recipe.findByIdAndUpdate(
-        postId,
-        { upVote: totalUpVotes - 1 },
-        {
-          new: true,
-        }
-      );
-    }
-
-    // Update the existing comment
-    const res = await RecipeComments.findOneAndUpdate(commentFilter, update, {
-      new: true,
+const recountAndSyncRecipe = async (postId: string, sync = true) => {
+  const [agg] = await RecipeComments.aggregate([
+    { $match: { postId } },
+    {
+      $group: {
+        _id: null,
+        upVotes: { $sum: "$upVote" },
+        downVotes: { $sum: "$downVote" },
+        ratingTotal: { $sum: "$rate" },
+        ratingsCount: { $sum: { $cond: [{ $gt: ["$rate", 0] }, 1, 0] } },
+      },
+    },
+  ]);
+  const counts = {
+    upVotes: agg?.upVotes ?? 0,
+    downVotes: agg?.downVotes ?? 0,
+    averageRating: agg?.ratingsCount
+      ? Number((agg.ratingTotal / agg.ratingsCount).toFixed(1))
+      : 0,
+    ratingsCount: agg?.ratingsCount ?? 0,
+  };
+  if (sync) {
+    await Recipe.findByIdAndUpdate(postId, {
+      upVote: counts.upVotes,
+      downVote: counts.downVotes,
     });
-    return res;
-  } else {
-    const res = await RecipeComments.create(payload);
-    return res;
   }
+  return counts;
+};
+
+const upsertOpinion = async (
+  postId: string,
+  userId: string,
+  set: Record<string, unknown>
+) =>
+  RecipeComments.findOneAndUpdate(
+    { postId, userId },
+    { $set: set, $setOnInsert: { postId, userId } },
+    { new: true, upsert: true, runValidators: true }
+  );
+
+/** Toggle a vote: same vote again removes it, opposite vote switches. */
+const toggleVote = async (postId: string, userId: string, vote: 1 | -1) => {
+  await assertPostAndUser(postId, userId);
+  const existing = await RecipeComments.findOne({ postId, userId }).select(
+    "upVote downVote"
+  );
+  const current = existing?.upVote ? 1 : existing?.downVote ? -1 : 0;
+  const next = current === vote ? 0 : vote;
+  await upsertOpinion(postId, userId, {
+    upVote: next === 1 ? 1 : 0,
+    downVote: next === -1 ? 1 : 0,
+  });
+  const counts = await recountAndSyncRecipe(postId);
+  return { myVote: next, ...counts };
+};
+
+const setComment = async (postId: string, userId: string, comments: string) => {
+  await assertPostAndUser(postId, userId);
+  const doc = await upsertOpinion(postId, userId, {
+    comments: (comments ?? "").trim(),
+  });
+  return doc;
+};
+
+const setRate = async (postId: string, userId: string, rate: number) => {
+  await assertPostAndUser(postId, userId);
+  const clamped = Math.max(0, Math.min(5, Math.round(rate)));
+  await upsertOpinion(postId, userId, { rate: clamped });
+  const counts = await recountAndSyncRecipe(postId);
+  return { myRate: clamped, ...counts };
+};
+
+/** Backwards-compatible unified write: only fields present are touched. */
+const createCommentUpDownVoteAndRatingsIntoDB = async (payload: any) => {
+  const { postId, userId, upVote, downVote, comments, rate } = payload ?? {};
+  if (upVote) return toggleVote(postId, userId, 1);
+  if (downVote) return toggleVote(postId, userId, -1);
+  if (typeof comments === "string") return setComment(postId, userId, comments);
+  if (typeof rate === "number") return setRate(postId, userId, rate);
+  throw new AppError(httpStatus.BAD_REQUEST, "Nothing to update");
 };
 
 const removeUserOpinionsFromRecipeIntoDB = async ({
@@ -73,38 +114,34 @@ const removeUserOpinionsFromRecipeIntoDB = async ({
 }: {
   postId: string;
   userId: string;
-}) => {
-  const isPostExist = await Recipe.findById(postId);
-  if (!isPostExist) {
-    throw new AppError(httpStatus.NOT_FOUND, "Post does not exist!!");
-  }
+}) => setComment(postId, userId, "");
 
-  const commentFilter = { postId, "comments.userId": userId };
-  const postComment = await RecipeComments.findOne(commentFilter);
-
-  if (!postComment) {
-    throw new AppError(
-      httpStatus.NOT_FOUND,
-      "Comment does not exist for this user!!"
-    );
-  } else {
-    const update: any = { isDeleted: true };
-    update.$set = { "comments.$.description": "" };
-    const res = await RecipeComments.findOneAndUpdate(commentFilter, update, {
-      new: true,
-    });
-
-    return res;
-  }
-};
-
-const getCommentsInfo = async (postId: string) => {
-  const res = await RecipeComments.find({ postId }).populate("userId");
-  return res;
+const getCommentsInfo = async (postId: string, userId?: string) => {
+  const [comments, counts, mine] = await Promise.all([
+    RecipeComments.find({ postId, comments: { $nin: ["", null] } })
+      .populate("userId", "username profilePicture email")
+      .sort({ _id: -1 })
+      .lean(),
+    recountAndSyncRecipe(postId, false),
+    userId
+      ? RecipeComments.findOne({ postId, userId })
+          .select("upVote downVote rate comments")
+          .lean()
+      : Promise.resolve(null),
+  ]);
+  return {
+    comments,
+    ...counts,
+    myVote: mine?.upVote ? 1 : mine?.downVote ? -1 : 0,
+    myRate: mine?.rate ?? 0,
+  };
 };
 
 export const userOpinionsServices = {
   createCommentUpDownVoteAndRatingsIntoDB,
+  toggleVote,
+  setComment,
+  setRate,
   removeUserOpinionsFromRecipeIntoDB,
   getCommentsInfo,
 };
