@@ -18,6 +18,7 @@ const http_status_1 = __importDefault(require("http-status"));
 const appError_1 = __importDefault(require("../../error/appError"));
 const recipe_model_1 = require("../Recipe/recipe.model");
 const user_model_1 = require("../User/user.model");
+const comment_model_1 = require("./comment.model");
 const recipeComments_modal_1 = require("./recipeComments.modal");
 /**
  * One "opinion" document per (post, user) holding that user's vote,
@@ -117,11 +118,8 @@ const createCommentUpDownVoteAndRatingsIntoDB = (payload) => __awaiter(void 0, v
 const removeUserOpinionsFromRecipeIntoDB = (_d) => __awaiter(void 0, [_d], void 0, function* ({ postId, userId, }) { return setComment(postId, userId, ""); });
 const getCommentsInfo = (postId, userId) => __awaiter(void 0, void 0, void 0, function* () {
     var _e;
-    const [comments, counts, mine] = yield Promise.all([
-        recipeComments_modal_1.RecipeComments.find({ postId, comments: { $nin: ["", null] } })
-            .populate("userId", "username profilePicture email")
-            .sort({ _id: -1 })
-            .lean(),
+    const [commentsCount, counts, mine] = yield Promise.all([
+        comment_model_1.Comment.countDocuments({ postId }),
         recountAndSyncRecipe(postId, false),
         userId
             ? recipeComments_modal_1.RecipeComments.findOne({ postId, userId })
@@ -129,7 +127,79 @@ const getCommentsInfo = (postId, userId) => __awaiter(void 0, void 0, void 0, fu
                 .lean()
             : Promise.resolve(null),
     ]);
-    return Object.assign(Object.assign({ comments }, counts), { myVote: (mine === null || mine === void 0 ? void 0 : mine.upVote) ? 1 : (mine === null || mine === void 0 ? void 0 : mine.downVote) ? -1 : 0, myRate: (_e = mine === null || mine === void 0 ? void 0 : mine.rate) !== null && _e !== void 0 ? _e : 0 });
+    return Object.assign(Object.assign({ comments: [], commentsCount }, counts), { myVote: (mine === null || mine === void 0 ? void 0 : mine.upVote) ? 1 : (mine === null || mine === void 0 ? void 0 : mine.downVote) ? -1 : 0, myRate: (_e = mine === null || mine === void 0 ? void 0 : mine.rate) !== null && _e !== void 0 ? _e : 0 });
+});
+/** One-time lazy migration of legacy opinion-comments into Comment docs. */
+const migratedPosts = new Set();
+const migrateLegacyComments = (postId) => __awaiter(void 0, void 0, void 0, function* () {
+    if (migratedPosts.has(postId))
+        return;
+    migratedPosts.add(postId);
+    const legacy = yield recipeComments_modal_1.RecipeComments.find({
+        postId,
+        comments: { $nin: ["", null] },
+    }).lean();
+    for (const l of legacy) {
+        const dupe = yield comment_model_1.Comment.findOne({
+            postId,
+            userId: l.userId,
+            text: l.comments,
+        }).lean();
+        if (!dupe)
+            yield comment_model_1.Comment.create({ postId, userId: l.userId, text: l.comments });
+    }
+});
+const listComments = (postId_2, ...args_2) => __awaiter(void 0, [postId_2, ...args_2], void 0, function* (postId, limit = 20, before) {
+    yield migrateLegacyComments(postId);
+    const q = { postId };
+    if (before)
+        q.createdAt = { $lt: new Date(before) };
+    const comments = yield comment_model_1.Comment.find(q)
+        .sort({ createdAt: -1 })
+        .limit(Math.min(limit, 50))
+        .populate("userId", "username profilePicture email isPremium")
+        .lean();
+    const total = yield comment_model_1.Comment.countDocuments({ postId });
+    return { comments, total };
+});
+const addComment = (postId, userId, text) => __awaiter(void 0, void 0, void 0, function* () {
+    const clean = (text || "").trim();
+    if (!clean)
+        throw new appError_1.default(400, "Comment cannot be empty");
+    if (clean.length > 1000)
+        throw new appError_1.default(400, "Comment is too long");
+    const post = yield recipe_model_1.Recipe.findById(postId).select("_id").lean();
+    if (!post)
+        throw new appError_1.default(404, "Recipe not found");
+    const created = yield comment_model_1.Comment.create({ postId, userId, text: clean });
+    return comment_model_1.Comment.findById(created._id)
+        .populate("userId", "username profilePicture email isPremium")
+        .lean();
+});
+const editComment = (id, user, text) => __awaiter(void 0, void 0, void 0, function* () {
+    const clean = (text || "").trim();
+    if (!clean)
+        throw new appError_1.default(400, "Comment cannot be empty");
+    const comment = yield comment_model_1.Comment.findById(id);
+    if (!comment)
+        throw new appError_1.default(404, "Comment not found");
+    if (String(comment.userId) !== String(user._id) && user.role !== "admin")
+        throw new appError_1.default(403, "You can only edit your own comment");
+    comment.text = clean.slice(0, 1000);
+    comment.edited = true;
+    yield comment.save();
+    return comment_model_1.Comment.findById(id)
+        .populate("userId", "username profilePicture email isPremium")
+        .lean();
+});
+const deleteComment = (id, user) => __awaiter(void 0, void 0, void 0, function* () {
+    const comment = yield comment_model_1.Comment.findById(id);
+    if (!comment)
+        throw new appError_1.default(404, "Comment not found");
+    if (String(comment.userId) !== String(user._id) && user.role !== "admin")
+        throw new appError_1.default(403, "You can only delete your own comment");
+    yield comment_model_1.Comment.findByIdAndDelete(id);
+    return { deleted: true, postId: comment.postId };
 });
 /** One query for the whole feed: current user's vote on many posts. */
 const getMyVotes = (userId, postIds) => __awaiter(void 0, void 0, void 0, function* () {
@@ -147,6 +217,10 @@ const getMyVotes = (userId, postIds) => __awaiter(void 0, void 0, void 0, functi
     return map;
 });
 exports.userOpinionsServices = {
+    listComments,
+    addComment,
+    editComment,
+    deleteComment,
     getMyVotes,
     createCommentUpDownVoteAndRatingsIntoDB,
     toggleVote,

@@ -10,7 +10,7 @@ import catchAsync from "../utils/catchAsync";
 
 const auth = (...requiredRoles: TUserRole[]) => {
   return catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-    const token = req.headers.authorization;
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     if (!token) {
       throw new AppError(httpStatus.UNAUTHORIZED, "You are not authorized!");
     }
@@ -48,13 +48,14 @@ const auth = (...requiredRoles: TUserRole[]) => {
       throw new AppError(httpStatus.UNAUTHORIZED, "This user is blocked ! !");
     }
 
-    if (requiredRoles && !requiredRoles.includes(role)) {
+    if (requiredRoles.length > 0 && !requiredRoles.includes(role)) {
       throw new AppError(
         httpStatus.UNAUTHORIZED,
         "You are not authorized  hi!"
       );
     }
 
+    (req as any).user = { ...decoded, _id: user._id, id: String(user._id), role: user.role };
     next();
   });
 };

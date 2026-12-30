@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import AppError from "../../error/appError";
 import { Recipe } from "../Recipe/recipe.model";
 import { User } from "../User/user.model";
+import { Comment } from "./comment.model";
 import { RecipeComments } from "./recipeComments.modal";
 
 /**
@@ -119,11 +120,8 @@ const removeUserOpinionsFromRecipeIntoDB = async ({
 }) => setComment(postId, userId, "");
 
 const getCommentsInfo = async (postId: string, userId?: string) => {
-  const [comments, counts, mine] = await Promise.all([
-    RecipeComments.find({ postId, comments: { $nin: ["", null] } })
-      .populate("userId", "username profilePicture email")
-      .sort({ _id: -1 })
-      .lean(),
+  const [commentsCount, counts, mine] = await Promise.all([
+    Comment.countDocuments({ postId }),
     recountAndSyncRecipe(postId, false),
     userId
       ? RecipeComments.findOne({ postId, userId })
@@ -132,11 +130,81 @@ const getCommentsInfo = async (postId: string, userId?: string) => {
       : Promise.resolve(null),
   ]);
   return {
-    comments,
+    comments: [],
+    commentsCount,
     ...counts,
     myVote: mine?.upVote ? 1 : mine?.downVote ? -1 : 0,
     myRate: mine?.rate ?? 0,
   };
+};
+
+
+/** One-time lazy migration of legacy opinion-comments into Comment docs. */
+const migratedPosts = new Set<string>();
+const migrateLegacyComments = async (postId: string) => {
+  if (migratedPosts.has(postId)) return;
+  migratedPosts.add(postId);
+  const legacy = await RecipeComments.find({
+    postId,
+    comments: { $nin: ["", null] },
+  }).lean();
+  for (const l of legacy as any[]) {
+    const dupe = await Comment.findOne({
+      postId,
+      userId: l.userId,
+      text: l.comments,
+    }).lean();
+    if (!dupe) await Comment.create({ postId, userId: l.userId, text: l.comments });
+  }
+};
+
+const listComments = async (postId: string, limit = 20, before?: string) => {
+  await migrateLegacyComments(postId);
+  const q: any = { postId };
+  if (before) q.createdAt = { $lt: new Date(before) };
+  const comments = await Comment.find(q)
+    .sort({ createdAt: -1 })
+    .limit(Math.min(limit, 50))
+    .populate("userId", "username profilePicture email isPremium")
+    .lean();
+  const total = await Comment.countDocuments({ postId });
+  return { comments, total };
+};
+
+const addComment = async (postId: string, userId: string, text: string) => {
+  const clean = (text || "").trim();
+  if (!clean) throw new AppError(400, "Comment cannot be empty");
+  if (clean.length > 1000) throw new AppError(400, "Comment is too long");
+  const post = await Recipe.findById(postId).select("_id").lean();
+  if (!post) throw new AppError(404, "Recipe not found");
+  const created = await Comment.create({ postId, userId, text: clean });
+  return Comment.findById(created._id)
+    .populate("userId", "username profilePicture email isPremium")
+    .lean();
+};
+
+const editComment = async (id: string, user: any, text: string) => {
+  const clean = (text || "").trim();
+  if (!clean) throw new AppError(400, "Comment cannot be empty");
+  const comment: any = await Comment.findById(id);
+  if (!comment) throw new AppError(404, "Comment not found");
+  if (String(comment.userId) !== String(user._id) && user.role !== "admin")
+    throw new AppError(403, "You can only edit your own comment");
+  comment.text = clean.slice(0, 1000);
+  comment.edited = true;
+  await comment.save();
+  return Comment.findById(id)
+    .populate("userId", "username profilePicture email isPremium")
+    .lean();
+};
+
+const deleteComment = async (id: string, user: any) => {
+  const comment: any = await Comment.findById(id);
+  if (!comment) throw new AppError(404, "Comment not found");
+  if (String(comment.userId) !== String(user._id) && user.role !== "admin")
+    throw new AppError(403, "You can only delete your own comment");
+  await Comment.findByIdAndDelete(id);
+  return { deleted: true, postId: comment.postId };
 };
 
 /** One query for the whole feed: current user's vote on many posts. */
@@ -154,6 +222,10 @@ const getMyVotes = async (userId: string, postIds: string[]) => {
 };
 
 export const userOpinionsServices = {
+  listComments,
+  addComment,
+  editComment,
+  deleteComment,
   getMyVotes,
   createCommentUpDownVoteAndRatingsIntoDB,
   toggleVote,

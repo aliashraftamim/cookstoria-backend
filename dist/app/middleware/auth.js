@@ -20,7 +20,7 @@ const user_model_1 = require("../modules/User/user.model");
 const catchAsync_1 = __importDefault(require("../utils/catchAsync"));
 const auth = (...requiredRoles) => {
     return (0, catchAsync_1.default)((req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
-        const token = req.headers.authorization;
+        const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
         if (!token) {
             throw new appError_1.default(http_status_1.default.UNAUTHORIZED, "You are not authorized!");
         }
@@ -44,9 +44,10 @@ const auth = (...requiredRoles) => {
         if (userStatus === "blocked") {
             throw new appError_1.default(http_status_1.default.UNAUTHORIZED, "This user is blocked ! !");
         }
-        if (requiredRoles && !requiredRoles.includes(role)) {
+        if (requiredRoles.length > 0 && !requiredRoles.includes(role)) {
             throw new appError_1.default(http_status_1.default.UNAUTHORIZED, "You are not authorized  hi!");
         }
+        req.user = Object.assign(Object.assign({}, decoded), { _id: user._id, id: String(user._id), role: user.role });
         next();
     }));
 };
