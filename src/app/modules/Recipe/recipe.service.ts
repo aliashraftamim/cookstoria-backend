@@ -76,65 +76,52 @@ const updateRecipePartialInfo = async (id: string, query: any) => {
   return res;
 };
 
+// Warm-instance cache: the public feed changes rarely, 20s is plenty.
+const feedCache = new Map<string, { at: number; data: any }>();
+
 const getRecipeFromDB = async (query: Record<string, unknown>) => {
-  const filterQueryItems: any = {
-    ...query,
-  };
-  const removableFields = ["searchTerm", "sort", "limit", "page", "fields"];
-  removableFields.forEach((field) => delete filterQueryItems[field]);
+  const cacheKey = JSON.stringify(query);
+  const hit = feedCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 20_000) return hit.data;
 
-  // search
-  let searchTerm = "";
-  if (query?.searchTerm) {
-    searchTerm = query.searchTerm as string;
-  }
-  const searchQuery = Recipe.find({
-    $or: ["title", "ingredients", "tags"].map((field) => ({
+  const filter: any = { ...query };
+  ["searchTerm", "sort", "limit", "page", "fields"].forEach(
+    (f) => delete filter[f]
+  );
+  // Query-string booleans arrive as strings; Mongoose casts known paths,
+  // but be explicit for the two flags the feed always sends.
+  if (filter.isDeleted !== undefined)
+    filter.isDeleted = filter.isDeleted === "true" || filter.isDeleted === true;
+
+  const searchTerm = (query?.searchTerm as string) || "";
+  const condition: any = { ...filter };
+  if (searchTerm) {
+    condition.$or = ["title", "ingredients", "tags"].map((field) => ({
       [field]: { $regex: searchTerm, $options: "i" },
-    })),
-  });
-
-  const allRecipe = await Recipe.find();
-
-  // Filter query
-  const filterQuery = searchQuery.find(filterQueryItems).populate("user");
-
-  // sort
-  let sort = "-upVote";
-  if (query?.sort) {
-    sort = query.sort as string;
-  }
-  const sortQuery = filterQuery.sort(sort);
-
-  let page = 1;
-  let limit = 0;
-  let skip = 0;
-  if (query?.limit) {
-    limit = Number(query.limit) as number;
-  }
-  if (query?.page) {
-    page = Number(query?.page) as number;
-    skip = (page - 1) * limit;
+    }));
   }
 
-  const paginateQuery = sortQuery.skip(skip);
+  const limit = Number(query?.limit) || 0;
+  const page = Number(query?.page) || 1;
+  const fields = query?.fields
+    ? (query.fields as string).split(",").join(" ")
+    : "-__v";
 
-  const limitQuery = paginateQuery.limit(limit);
+  const [recipes, dataLength, premiumRecipe] = await Promise.all([
+    Recipe.find(condition)
+      .sort((query?.sort as string) || "-upVote")
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .select(fields)
+      .populate("user", "username profilePicture email isPremium")
+      .lean(),
+    Recipe.countDocuments(condition),
+    Recipe.countDocuments({ isPremium: true }),
+  ]);
 
-  let fields = "-__v";
-
-  if (query?.fields) {
-    fields = (query.fields as string).split(",").join(" ");
-  }
-  const filedLimitQuery = await limitQuery.select(fields);
-
-  const premiumRecipe = await Recipe.find({ isPremium: true });
-
-  return {
-    recipes: filedLimitQuery,
-    dataLength: allRecipe?.length,
-    premiumRecipe: premiumRecipe.length,
-  };
+  const data = { recipes, dataLength, premiumRecipe };
+  feedCache.set(cacheKey, { at: Date.now(), data });
+  return data;
 };
 
 export const recipeService = {

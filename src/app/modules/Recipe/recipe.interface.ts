@@ -24,6 +24,8 @@ export interface IRecipe {
   updatedAt: Date;
   upVote: number;
   downVote: number;
+  averageRating: number;
+  ratingsCount: number;
   isDeleted?: boolean;
   isPremium?: boolean;
   status?: "publish" | "unpublish";

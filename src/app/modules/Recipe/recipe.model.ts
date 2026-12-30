@@ -28,10 +28,15 @@ const recipeSchema: Schema<IRecipe> = new Schema({
   createdAt: { type: Date, default: Date.now, required: false },
   upVote: { type: Number, default: 0, required: false },
   downVote: { type: Number, default: 0, required: false },
+  averageRating: { type: Number, default: 0, required: false },
+  ratingsCount: { type: Number, default: 0, required: false },
   updatedAt: { type: Date, default: Date.now, required: false },
   isDeleted: { type: Boolean, default: false, required: false },
   isPremium: { type: Boolean, default: true, required: false },
   status: { type: String, default: "publish", required: false },
 });
+
+recipeSchema.index({ status: 1, isDeleted: 1, upVote: -1 });
+recipeSchema.index({ user: 1 });
 
 export const Recipe = model<IRecipe>("Recipe", recipeSchema);

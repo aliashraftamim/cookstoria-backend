@@ -50,6 +50,8 @@ const recountAndSyncRecipe = async (postId: string, sync = true) => {
     await Recipe.findByIdAndUpdate(postId, {
       upVote: counts.upVotes,
       downVote: counts.downVotes,
+      averageRating: counts.averageRating,
+      ratingsCount: counts.ratingsCount,
     });
   }
   return counts;
@@ -137,7 +139,22 @@ const getCommentsInfo = async (postId: string, userId?: string) => {
   };
 };
 
+/** One query for the whole feed: current user's vote on many posts. */
+const getMyVotes = async (userId: string, postIds: string[]) => {
+  if (!userId || !Array.isArray(postIds) || postIds.length === 0) return {};
+  const docs = await RecipeComments.find({
+    userId,
+    postId: { $in: postIds.slice(0, 100) },
+  })
+    .select("postId upVote downVote")
+    .lean();
+  const map: Record<string, number> = {};
+  for (const d of docs) map[d.postId] = d.upVote ? 1 : d.downVote ? -1 : 0;
+  return map;
+};
+
 export const userOpinionsServices = {
+  getMyVotes,
   createCommentUpDownVoteAndRatingsIntoDB,
   toggleVote,
   setComment,

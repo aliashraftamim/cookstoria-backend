@@ -48,13 +48,23 @@ const removeUserOpinions = (0, catchAsync_1.default)((req, res) => __awaiter(voi
 }));
 const getComments = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield recipeComments_service_1.userOpinionsServices.getCommentsInfo(req.params.postId, req.query.userId);
+    if (!req.query.userId) {
+        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=120");
+    }
     res.status(200).json({
         success: true,
         message: "Recipe comments successfully retrieved!",
         data: result,
     });
 }));
+const myVotes = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _c;
+    const { userId, postIds } = (_c = req.body) !== null && _c !== void 0 ? _c : {};
+    const result = yield recipeComments_service_1.userOpinionsServices.getMyVotes(userId, postIds);
+    res.status(200).json({ success: true, message: "My votes", data: result });
+}));
 exports.userOpinionsController = {
+    myVotes,
     vote,
     comment,
     createRecipeUserOpinion,

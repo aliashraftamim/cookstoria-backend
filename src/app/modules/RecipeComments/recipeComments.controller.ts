@@ -44,6 +44,9 @@ const getComments = catchAsync(async (req, res) => {
     req.params.postId,
     req.query.userId as string | undefined
   );
+  if (!req.query.userId) {
+    res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=120");
+  }
   res.status(200).json({
     success: true,
     message: "Recipe comments successfully retrieved!",
@@ -51,7 +54,14 @@ const getComments = catchAsync(async (req, res) => {
   });
 });
 
+const myVotes = catchAsync(async (req, res) => {
+  const { userId, postIds } = req.body ?? {};
+  const result = await userOpinionsServices.getMyVotes(userId, postIds);
+  res.status(200).json({ success: true, message: "My votes", data: result });
+});
+
 export const userOpinionsController = {
+  myVotes,
   vote,
   comment,
   createRecipeUserOpinion,

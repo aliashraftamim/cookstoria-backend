@@ -65,6 +65,8 @@ const recountAndSyncRecipe = (postId_1, ...args_1) => __awaiter(void 0, [postId_
         yield recipe_model_1.Recipe.findByIdAndUpdate(postId, {
             upVote: counts.upVotes,
             downVote: counts.downVotes,
+            averageRating: counts.averageRating,
+            ratingsCount: counts.ratingsCount,
         });
     }
     return counts;
@@ -129,7 +131,23 @@ const getCommentsInfo = (postId, userId) => __awaiter(void 0, void 0, void 0, fu
     ]);
     return Object.assign(Object.assign({ comments }, counts), { myVote: (mine === null || mine === void 0 ? void 0 : mine.upVote) ? 1 : (mine === null || mine === void 0 ? void 0 : mine.downVote) ? -1 : 0, myRate: (_e = mine === null || mine === void 0 ? void 0 : mine.rate) !== null && _e !== void 0 ? _e : 0 });
 });
+/** One query for the whole feed: current user's vote on many posts. */
+const getMyVotes = (userId, postIds) => __awaiter(void 0, void 0, void 0, function* () {
+    if (!userId || !Array.isArray(postIds) || postIds.length === 0)
+        return {};
+    const docs = yield recipeComments_modal_1.RecipeComments.find({
+        userId,
+        postId: { $in: postIds.slice(0, 100) },
+    })
+        .select("postId upVote downVote")
+        .lean();
+    const map = {};
+    for (const d of docs)
+        map[d.postId] = d.upVote ? 1 : d.downVote ? -1 : 0;
+    return map;
+});
 exports.userOpinionsServices = {
+    getMyVotes,
     createCommentUpDownVoteAndRatingsIntoDB,
     toggleVote,
     setComment,

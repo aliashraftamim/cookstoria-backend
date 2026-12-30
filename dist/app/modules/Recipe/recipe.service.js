@@ -59,52 +59,45 @@ const updateRecipePartialInfo = (id, query) => __awaiter(void 0, void 0, void 0,
     });
     return res;
 });
+// Warm-instance cache: the public feed changes rarely, 20s is plenty.
+const feedCache = new Map();
 const getRecipeFromDB = (query) => __awaiter(void 0, void 0, void 0, function* () {
-    const filterQueryItems = Object.assign({}, query);
-    const removableFields = ["searchTerm", "sort", "limit", "page", "fields"];
-    removableFields.forEach((field) => delete filterQueryItems[field]);
-    // search
-    let searchTerm = "";
-    if (query === null || query === void 0 ? void 0 : query.searchTerm) {
-        searchTerm = query.searchTerm;
-    }
-    const searchQuery = recipe_model_1.Recipe.find({
-        $or: ["title", "ingredients", "tags"].map((field) => ({
+    const cacheKey = JSON.stringify(query);
+    const hit = feedCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 20000)
+        return hit.data;
+    const filter = Object.assign({}, query);
+    ["searchTerm", "sort", "limit", "page", "fields"].forEach((f) => delete filter[f]);
+    // Query-string booleans arrive as strings; Mongoose casts known paths,
+    // but be explicit for the two flags the feed always sends.
+    if (filter.isDeleted !== undefined)
+        filter.isDeleted = filter.isDeleted === "true" || filter.isDeleted === true;
+    const searchTerm = (query === null || query === void 0 ? void 0 : query.searchTerm) || "";
+    const condition = Object.assign({}, filter);
+    if (searchTerm) {
+        condition.$or = ["title", "ingredients", "tags"].map((field) => ({
             [field]: { $regex: searchTerm, $options: "i" },
-        })),
-    });
-    const allRecipe = yield recipe_model_1.Recipe.find();
-    // Filter query
-    const filterQuery = searchQuery.find(filterQueryItems).populate("user");
-    // sort
-    let sort = "-upVote";
-    if (query === null || query === void 0 ? void 0 : query.sort) {
-        sort = query.sort;
+        }));
     }
-    const sortQuery = filterQuery.sort(sort);
-    let page = 1;
-    let limit = 0;
-    let skip = 0;
-    if (query === null || query === void 0 ? void 0 : query.limit) {
-        limit = Number(query.limit);
-    }
-    if (query === null || query === void 0 ? void 0 : query.page) {
-        page = Number(query === null || query === void 0 ? void 0 : query.page);
-        skip = (page - 1) * limit;
-    }
-    const paginateQuery = sortQuery.skip(skip);
-    const limitQuery = paginateQuery.limit(limit);
-    let fields = "-__v";
-    if (query === null || query === void 0 ? void 0 : query.fields) {
-        fields = query.fields.split(",").join(" ");
-    }
-    const filedLimitQuery = yield limitQuery.select(fields);
-    const premiumRecipe = yield recipe_model_1.Recipe.find({ isPremium: true });
-    return {
-        recipes: filedLimitQuery,
-        dataLength: allRecipe === null || allRecipe === void 0 ? void 0 : allRecipe.length,
-        premiumRecipe: premiumRecipe.length,
-    };
+    const limit = Number(query === null || query === void 0 ? void 0 : query.limit) || 0;
+    const page = Number(query === null || query === void 0 ? void 0 : query.page) || 1;
+    const fields = (query === null || query === void 0 ? void 0 : query.fields)
+        ? query.fields.split(",").join(" ")
+        : "-__v";
+    const [recipes, dataLength, premiumRecipe] = yield Promise.all([
+        recipe_model_1.Recipe.find(condition)
+            .sort((query === null || query === void 0 ? void 0 : query.sort) || "-upVote")
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .select(fields)
+            .populate("user", "username profilePicture email isPremium")
+            .lean(),
+        recipe_model_1.Recipe.countDocuments(condition),
+        recipe_model_1.Recipe.countDocuments({ isPremium: true }),
+    ]);
+    const data = { recipes, dataLength, premiumRecipe };
+    feedCache.set(cacheKey, { at: Date.now(), data });
+    return data;
 });
 exports.recipeService = {
     getRecipeFromDB,
