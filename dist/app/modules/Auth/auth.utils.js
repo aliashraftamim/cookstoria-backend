@@ -16,7 +16,7 @@ exports.isPasswordMatched = exports.createToken = void 0;
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const createToken = (jwtPayload, secret, expiresIn) => {
-    return jsonwebtoken_1.default.sign(jwtPayload, secret, { expiresIn });
+    return jsonwebtoken_1.default.sign(jwtPayload, secret, { expiresIn: expiresIn });
 };
 exports.createToken = createToken;
 const isPasswordMatched = (password, hashPassword) => __awaiter(void 0, void 0, void 0, function* () {
