@@ -2,14 +2,14 @@ import { Router } from "express";
 import { authRoutes } from "../modules/Auth/auth.routes";
 import { recipeRouters } from "../modules/Recipe/recipe.routes";
 import { userOpinionRoutes } from "../modules/RecipeComments/recipeComments.routes";
-import { socialConnectivityRoutes } from "../modules/SocialConnection/socialConnection.routes";
+import { socialConnectivityRoutes } from "../modules/socialConnection/socialConnection.routes";
 import { societyRoutes } from "../modules/Societies/Society/society.routes";
 import { societyPostCommentRoutes } from "../modules/Societies/SocietyComment/SocietyComment.routes";
 import { upvoteDownvote } from "../modules/Societies/SocietyLike/upvoteDownvote.routes";
 import { societyMemberRoutes } from "../modules/Societies/SocietyMember/societyMember.routes";
 import { societyPostRoutes } from "../modules/Societies/SocietyPost/societyPost.routes";
 import { storyReelsRoute } from "../modules/StoryReels/storyReels.routes";
-import { userRoutes } from "../modules/user/user.routes";
+import { userRoutes } from "../modules/User/user.routes";
 
 const router = Router();
 

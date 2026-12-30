@@ -17,7 +17,7 @@ exports.userOpinionsServices = void 0;
 const http_status_1 = __importDefault(require("http-status"));
 const appError_1 = __importDefault(require("../../error/appError"));
 const recipe_model_1 = require("../Recipe/recipe.model");
-const user_model_1 = require("../user/user.model");
+const user_model_1 = require("../User/user.model");
 const recipeComments_modal_1 = require("./recipeComments.modal");
 const createCommentUpDownVoteAndRatingsIntoDB = (payload) => __awaiter(void 0, void 0, void 0, function* () {
     const { postId, userId, upVote, downVote } = payload;

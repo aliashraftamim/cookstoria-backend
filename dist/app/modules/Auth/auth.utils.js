@@ -13,14 +13,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.isPasswordMatched = exports.createToken = void 0;
-const bcrypt_1 = __importDefault(require("bcrypt"));
+const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const createToken = (jwtPayload, secret, expiresIn) => {
     return jsonwebtoken_1.default.sign(jwtPayload, secret, { expiresIn });
 };
 exports.createToken = createToken;
 const isPasswordMatched = (password, hashPassword) => __awaiter(void 0, void 0, void 0, function* () {
-    const comparePass = yield bcrypt_1.default.compare(password, hashPassword);
+    const comparePass = yield bcryptjs_1.default.compare(password, hashPassword);
     return comparePass;
 });
 exports.isPasswordMatched = isPasswordMatched;

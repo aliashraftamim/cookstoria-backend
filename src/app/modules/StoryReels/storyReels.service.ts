@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import httpStatus from "http-status";
 import AppError from "../../error/appError";
-import { User } from "../user/user.model";
+import { User } from "../User/user.model";
 import { IStoryReels } from "./storyReels.interface";
 import { StoryReels } from "./storyReels.modal";
 

@@ -17,7 +17,7 @@ exports.societyServices = void 0;
 const http_status_1 = __importDefault(require("http-status"));
 const mongoose_1 = __importDefault(require("mongoose"));
 const appError_1 = __importDefault(require("../../../error/appError"));
-const user_model_1 = require("../../user/user.model");
+const user_model_1 = require("../../User/user.model");
 const societyMember_model_1 = require("../SocietyMember/societyMember.model");
 const society_model_1 = require("./society.model");
 const createSocietyIntoDB = (payload, image) => __awaiter(void 0, void 0, void 0, function* () {

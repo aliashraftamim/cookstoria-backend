@@ -10,7 +10,15 @@ const createNewUserIntoDB = async (payload: TUser) => {
     throw new AppError(httpStatus.BAD_REQUEST, "User already exist !");
   }
 
-  const result = await User.create(payload);
+  // Public registration must never grant privileges: ignore any role,
+  // premium flag or payment status sent by the client. Admins are created
+  // directly in the database (see scripts/seed-admin.js).
+  const result = await User.create({
+    ...payload,
+    role: "user",
+    isPremium: false,
+    paymentStatus: { success: false, amount: 0 },
+  });
 
   return result;
 };

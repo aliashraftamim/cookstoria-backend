@@ -1,43 +1,38 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { Server as expressServer } from "http";
-import mongoose from "mongoose";
+import { Server as HttpServer } from "http";
 import app from "./app";
+import config from "./app/config";
+import { connectDB } from "./app/db";
 
-let server: expressServer;
+let server: HttpServer | undefined;
 
 async function main() {
-  const port = 5000;
-
-  try {
-    await mongoose.connect(
-      "mongodb+srv://cookstoria:SQP7ayE5y10pkHxa@cluster0.8frxat4.mongodb.net/cookstoria?retryWrites=true&w=majority&appName=Cluster0"
-    );
-
-    server = app.listen(port, () => {
-      console.log(`cookstoria-culinary server running on port ${port}`);
-    });
-  } catch (error: any) {
-    console.log(error);
-  }
+  await connectDB();
+  server = app.listen(config.port, () => {
+    console.log(`Cookstoria Culinary server running on port ${config.port}`);
+  });
 }
-main();
 
-process.on("unhandledRejection", (reason, promise) => {
-  console.error("Unhandled Rejection at:", promise, "Reason:", reason);
-  console.log("Shutting down the server gracefully...");
-
-  if (server) {
-    server.close(() => {
-      console.log("Server closed. Exiting process.");
-      process.exit(1);
-    });
-  } else {
+// Only start a long-running server when executed directly (local / VPS).
+// On Vercel, api/index.ts exports the Express app as a serverless function.
+if (require.main === module) {
+  main().catch((error) => {
+    console.error("Failed to start server:", error);
     process.exit(1);
-  }
-});
+  });
 
-process.on("uncaughtException", (err) => {
-  console.error("Uncaught Exception thrown:", err);
-  console.log("Shutting down the server immediately...");
-  process.exit(1);
-});
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled Rejection:", reason);
+    if (server) {
+      server.close(() => process.exit(1));
+    } else {
+      process.exit(1);
+    }
+  });
+
+  process.on("uncaughtException", (error) => {
+    console.error("Uncaught Exception:", error);
+    process.exit(1);
+  });
+}
+
+export default app;

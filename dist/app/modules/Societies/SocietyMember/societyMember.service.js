@@ -39,7 +39,7 @@ exports.societyMemberService = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const http_status_1 = __importStar(require("http-status"));
 const appError_1 = __importDefault(require("../../../error/appError"));
-const user_model_1 = require("../../user/user.model");
+const user_model_1 = require("../../User/user.model");
 const society_model_1 = require("../Society/society.model");
 const societyMember_model_1 = require("./societyMember.model");
 const createSocietyMemberIntoDB = (payload) => __awaiter(void 0, void 0, void 0, function* () {

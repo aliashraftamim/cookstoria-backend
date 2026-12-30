@@ -16,7 +16,7 @@ exports.storyReelsServices = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const http_status_1 = __importDefault(require("http-status"));
 const appError_1 = __importDefault(require("../../error/appError"));
-const user_model_1 = require("../user/user.model");
+const user_model_1 = require("../User/user.model");
 const storyReels_modal_1 = require("./storyReels.modal");
 const createUpdateStory = (payload, image) => __awaiter(void 0, void 0, void 0, function* () {
     const { user } = payload;

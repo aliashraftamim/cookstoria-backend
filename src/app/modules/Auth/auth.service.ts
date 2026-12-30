@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import httpStatus from "http-status";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import config from "../../config";
 import AppError from "../../error/appError";
-import { User } from "../user/user.model";
+import { User } from "../User/user.model";
 import { TLoginUser } from "./auth.interface";
 import { createToken, isPasswordMatched } from "./auth.utils";
 

@@ -16,7 +16,7 @@ exports.recipeService = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const http_status_1 = __importDefault(require("http-status"));
 const appError_1 = __importDefault(require("../../error/appError"));
-const user_model_1 = require("../user/user.model");
+const user_model_1 = require("../User/user.model");
 const recipe_model_1 = require("./recipe.model");
 const createRecipeIntoDB = (payload, image) => __awaiter(void 0, void 0, void 0, function* () {
     const recipeData = Object.assign(Object.assign({}, payload), { imageUrl: image, createdAt: new Date(), updatedAt: new Date() });

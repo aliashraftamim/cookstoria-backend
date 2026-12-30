@@ -2,7 +2,7 @@
 import httpStatus from "http-status";
 import AppError from "../../error/appError";
 import { Recipe } from "../Recipe/recipe.model";
-import { User } from "../user/user.model";
+import { User } from "../User/user.model";
 import { IUserOpinions } from "./recipeComments.interface";
 import { RecipeComments } from "./recipeComments.modal";
 

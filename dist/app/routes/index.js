@@ -4,14 +4,14 @@ const express_1 = require("express");
 const auth_routes_1 = require("../modules/Auth/auth.routes");
 const recipe_routes_1 = require("../modules/Recipe/recipe.routes");
 const recipeComments_routes_1 = require("../modules/RecipeComments/recipeComments.routes");
-const socialConnection_routes_1 = require("../modules/SocialConnection/socialConnection.routes");
+const socialConnection_routes_1 = require("../modules/socialConnection/socialConnection.routes");
 const society_routes_1 = require("../modules/Societies/Society/society.routes");
 const SocietyComment_routes_1 = require("../modules/Societies/SocietyComment/SocietyComment.routes");
 const upvoteDownvote_routes_1 = require("../modules/Societies/SocietyLike/upvoteDownvote.routes");
 const societyMember_routes_1 = require("../modules/Societies/SocietyMember/societyMember.routes");
 const societyPost_routes_1 = require("../modules/Societies/SocietyPost/societyPost.routes");
 const storyReels_routes_1 = require("../modules/StoryReels/storyReels.routes");
-const user_routes_1 = require("../modules/user/user.routes");
+const user_routes_1 = require("../modules/User/user.routes");
 const router = (0, express_1.Router)();
 const appRoutes = [
     {

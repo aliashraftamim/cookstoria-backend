@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import httpStatus, { NOT_FOUND } from "http-status";
 import AppError from "../../../error/appError";
-import { User } from "../../user/user.model";
+import { User } from "../../User/user.model";
 import { Society } from "../Society/society.model";
 import { ISocietyMember } from "./societyMember.interface";
 import { SocietyMember } from "./societyMember.model";
