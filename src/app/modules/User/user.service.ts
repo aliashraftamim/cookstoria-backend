@@ -29,9 +29,13 @@ const updateUserIntoDb = async (userId: string, payload: Partial<TUser>) => {
     throw new AppError(httpStatus.UNAUTHORIZED, "User not found!");
   }
 
+  // Role changes must never happen through the public update endpoint;
+  // admins are created/promoted directly in the database.
+  const { role: _ignoredRole, ...safePayload } = payload;
+
   const result = await User.findByIdAndUpdate(
     userId,
-    { $set: payload },
+    { $set: safePayload },
     { new: true, runValidators: true }
   );
 
@@ -47,7 +51,9 @@ const updateUserProfileIntoDb = async (
     throw new AppError(httpStatus.UNAUTHORIZED, "User not found!");
   }
 
-  const result = await User.findByIdAndUpdate(userId, payload, {
+  const { role: _ignoredRole, ...safePayload } = payload;
+
+  const result = await User.findByIdAndUpdate(userId, safePayload, {
     new: true,
     runValidators: true,
   });
