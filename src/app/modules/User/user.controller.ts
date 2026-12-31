@@ -14,7 +14,7 @@ const signupUser: RequestHandler = catchAsync(async (req, res) => {
 
 const updateUserInfo: RequestHandler = catchAsync(async (req, res) => {
   const userId = req.params.id;
-  const result = await userServices.updateUserIntoDb(userId, req.body);
+  const result = await userServices.updateUserIntoDb((req as any).user, userId, req.body);
   res.status(200).json({
     success: true,
     statusCode: 200,
@@ -25,7 +25,7 @@ const updateUserInfo: RequestHandler = catchAsync(async (req, res) => {
 
 const updateUserProfileInfo: RequestHandler = catchAsync(async (req, res) => {
   const userId = req.params.id;
-  const result = await userServices.updateUserProfileIntoDb(userId, req.body);
+  const result = await userServices.updateUserProfileIntoDb((req as any).user, userId, req.body);
   res.status(200).json({
     success: true,
     statusCode: 200,

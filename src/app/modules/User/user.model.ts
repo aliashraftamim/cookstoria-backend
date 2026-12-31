@@ -12,6 +12,8 @@ const userSchema = new Schema<TUser, UserModel>({
     type: String,
     required: true,
     unique: true,
+    lowercase: true,
+    trim: true,
   },
   profilePicture: {
     type: String,
@@ -44,6 +46,9 @@ const userSchema = new Schema<TUser, UserModel>({
     type: Boolean,
     default: false,
   },
+  passwordChangedAt: { type: Date },
+  passwordResetToken: { type: String, select: false },
+  passwordResetExpires: { type: Date, select: false },
   paymentStatus: {
     success: { type: Boolean },
     transaction: { type: String },

@@ -14,6 +14,9 @@ export interface TUser {
   status?: "active" | "blocked";
   needsPasswordChange?: boolean;
   isPremium?: boolean;
+  passwordChangedAt?: Date;
+  passwordResetToken?: string;
+  passwordResetExpires?: Date;
   paymentStatus: {
     success: boolean;
     transaction: string;

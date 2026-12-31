@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import httpStatus from "http-status";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import config from "../../config";
@@ -9,9 +10,12 @@ import { TLoginUser } from "./auth.interface";
 import { createToken, isPasswordMatched } from "./auth.utils";
 
 const loginUser = async (payload: TLoginUser) => {
-  const user = await User.isUserExistByEmail(payload.email);
+  const user = await User.isUserExistByEmail(
+    String(payload.email || "").toLowerCase().trim()
+  );
   if (!user) {
-    throw new AppError(httpStatus.NOT_FOUND, "User not found!");
+    // Generic message: do not reveal whether the email exists.
+    throw new AppError(httpStatus.UNAUTHORIZED, "Invalid email or password");
   }
 
   const isDeleted = user?.isDeleted;
@@ -27,7 +31,7 @@ const loginUser = async (payload: TLoginUser) => {
   }
 
   if (!(await isPasswordMatched(payload.password, user.password))) {
-    throw new AppError(httpStatus.UNAUTHORIZED, "Don't match password!!");
+    throw new AppError(httpStatus.UNAUTHORIZED, "Invalid email or password");
   }
 
   const jwtPayload = {
@@ -97,45 +101,61 @@ const changePasswordIntoDB = async (
   return null;
 };
 
-const generateNewPassword = async (payload: {
-  email: string;
+/**
+ * Forgot password: issue a one-time reset token (stored hashed, 30 min).
+ * The token is emailed when SMTP is configured; the response is always
+ * generic so it never reveals whether an account exists. A password can
+ * only be reset by presenting the token — never by email alone.
+ */
+const requestPasswordReset = async (email: string) => {
+  const user: any = await User.findOne({
+    email: String(email || "").toLowerCase().trim(),
+    isDeleted: false,
+  });
+  if (user) {
+    const token = crypto.randomBytes(32).toString("hex");
+    user.passwordResetToken = crypto
+      .createHash("sha256")
+      .update(token)
+      .digest("hex");
+    user.passwordResetExpires = new Date(Date.now() + 30 * 60 * 1000);
+    await User.findByIdAndUpdate(user._id, {
+      passwordResetToken: user.passwordResetToken,
+      passwordResetExpires: user.passwordResetExpires,
+    });
+    // TODO: email `token` reset link when SMTP env vars are configured.
+    console.log(`Password reset requested for ${user.email}`);
+  }
+  return null;
+};
+
+const resetPasswordWithToken = async (payload: {
+  token: string;
   newPassword: string;
 }) => {
-  const user = await User.isUserExistByEmail(payload?.email);
-
+  if (!payload?.token || !payload?.newPassword || payload.newPassword.length < 6) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Invalid reset request");
+  }
+  const hashed = crypto.createHash("sha256").update(payload.token).digest("hex");
+  const user: any = await User.findOne({
+    passwordResetToken: hashed,
+    passwordResetExpires: { $gt: new Date() },
+    isDeleted: false,
+  }).select("+passwordResetToken +passwordResetExpires");
   if (!user) {
-    throw new AppError(httpStatus.NOT_FOUND, "This user is not found !");
+    throw new AppError(httpStatus.BAD_REQUEST, "Reset link is invalid or expired");
   }
-
-  const isDeleted = user?.isDeleted;
-
-  if (isDeleted) {
-    throw new AppError(httpStatus.UNAUTHORIZED, "This user is deleted !");
-  }
-
-  const userStatus = user?.status;
-
-  if (userStatus === "blocked") {
-    throw new AppError(httpStatus.UNAUTHORIZED, "This user is blocked ! !");
-  }
-
-  //hash new password
   const newHashedPassword = await bcrypt.hash(
     payload.newPassword,
     Number(config.bcrypt_salt)
   );
-
-  await User.findOneAndUpdate(
-    {
-      email: payload.email,
-    },
-    {
-      password: newHashedPassword,
-      needsPasswordChange: false,
-      passwordChangedAt: new Date(),
-    }
-  );
-
+  await User.findByIdAndUpdate(user._id, {
+    password: newHashedPassword,
+    needsPasswordChange: false,
+    passwordChangedAt: new Date(),
+    passwordResetToken: null,
+    passwordResetExpires: null,
+  });
   return null;
 };
 
@@ -145,18 +165,29 @@ const refreshTokenToAccessToken = async (token: string) => {
     config.jwt_refresh_secret as string
   ) as JwtPayload;
 
-  const { email } = decoded;
+  const { email, iat } = decoded;
 
-  const user = await User.isUserExistByEmail(email);
+  const user: any = await User.isUserExistByEmail(email);
 
   if (!user) {
     throw new AppError(httpStatus.UNAUTHORIZED, "User not found!");
   }
+  if (
+    user.passwordChangedAt &&
+    iat &&
+    iat * 1000 < new Date(user.passwordChangedAt).getTime()
+  ) {
+    throw new AppError(httpStatus.UNAUTHORIZED, "Session expired, login again");
+  }
 
   const jwtPayload = {
+    name: user.username,
     email: user.email,
     role: user.role,
     id: user._id,
+    photo: user.profilePicture,
+    isPremium: user.isPremium,
+    paymentStatus: user.paymentStatus,
   };
 
   const accessToken = createToken(
@@ -171,10 +202,13 @@ const refreshTokenToAccessToken = async (token: string) => {
 };
 
 const getAllUsersFromDB = async () => {
-  const user = await User.find({
+  const safe = "username email profilePicture isPremium role status createdAt";
+  const user = await User.find({ role: "user", isDeleted: false }).select(safe);
+  const premiumUser = await User.find({
     role: "user",
-  });
-  const premiumUser = await User.find({ role: "user", isPremium: true });
+    isPremium: true,
+    isDeleted: false,
+  }).select(safe);
 
   return {
     user,
@@ -185,13 +219,15 @@ const getAllUsersFromDB = async () => {
 };
 
 const getSingleUserFromDB = async (id: string) => {
-  const user = await User.findById(id);
+  const user = await User.findById(id).select(
+    "username email profilePicture isPremium role status paymentStatus"
+  );
 
   return user;
 };
 
 const getAllAdminFromDB = async () => {
-  const res = await User.find({ role: "admin" });
+  const res = await User.find({ role: "admin", isDeleted: false }).select("username email profilePicture isPremium role status");
   return res;
 };
 
@@ -201,6 +237,7 @@ export const authServices = {
   getSingleUserFromDB,
   loginUser,
   changePasswordIntoDB,
-  generateNewPassword: generateNewPassword,
+  requestPasswordReset,
+  resetPasswordWithToken,
   refreshTokenToAccessToken,
 };

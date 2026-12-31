@@ -42,6 +42,18 @@ const auth = (...requiredRoles: TUserRole[]) => {
       throw new AppError(httpStatus.UNAUTHORIZED, "This user is deleted !");
     }
 
+    if (
+      (user as any).passwordChangedAt &&
+      decoded.iat &&
+      decoded.iat * 1000 <
+        new Date((user as any).passwordChangedAt).getTime()
+    ) {
+      throw new AppError(
+        httpStatus.UNAUTHORIZED,
+        "Session expired, login again"
+      );
+    }
+
     const userStatus = user?.status;
 
     if (userStatus === "blocked") {

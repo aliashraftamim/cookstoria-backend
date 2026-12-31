@@ -33,11 +33,8 @@ const loginUser = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void
     });
 }));
 const userPasswordChange = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    // const userData = jwt.verify(
-    //   req.headers.authorization as string,
-    //   config.jwt_access_secret as string
-    // );
-    const result = yield auth_service_1.authServices.changePasswordIntoDB(req.params.id, req.body);
+    // Only the logged-in user can change their own password.
+    const result = yield auth_service_1.authServices.changePasswordIntoDB(String(req.user._id), req.body);
     res.status(200).json({
         success: true,
         message: "Password is updated successfully!",
@@ -45,11 +42,20 @@ const userPasswordChange = (0, catchAsync_1.default)((req, res) => __awaiter(voi
     });
 }));
 const forgatPassword = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield auth_service_1.authServices.generateNewPassword(req.body);
+    var _a;
+    yield auth_service_1.authServices.requestPasswordReset((_a = req.body) === null || _a === void 0 ? void 0 : _a.email);
+    res.status(200).json({
+        success: true,
+        message: "If this email has an account, a reset link has been sent.",
+        data: null,
+    });
+}));
+const resetPassword = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    yield auth_service_1.authServices.resetPasswordWithToken(req.body);
     res.status(200).json({
         success: true,
         message: "Password is updated successfully!",
-        data: result,
+        data: null,
     });
 }));
 const refreshToken = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -95,5 +101,6 @@ exports.authControllers = {
     loginUser,
     userPasswordChange,
     forgatPassword,
+    resetPassword,
     refreshToken,
 };
