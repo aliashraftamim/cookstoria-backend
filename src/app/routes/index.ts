@@ -12,6 +12,7 @@ import { chatRoutes } from "../modules/Societies/SocietyChat/chat.routes";
 import { societyPostRoutes } from "../modules/Societies/SocietyPost/societyPost.routes";
 import { storyReelsRoute } from "../modules/StoryReels/storyReels.routes";
 import { userRoutes } from "../modules/User/user.routes";
+import { marketplaceRoutes } from "../modules/Marketplace/marketplace.routes";
 
 const router = Router();
 
@@ -63,6 +64,10 @@ const appRoutes = [
   {
     path: "/society-post-comment",
     route: societyPostCommentRoutes,
+  },
+  {
+    path: "/marketplace",
+    route: marketplaceRoutes,
   },
   {
     path: "/upvote-downvote",
