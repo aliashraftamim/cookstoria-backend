@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import AppError from "../../error/appError";
 import { User } from "../User/user.model";
 import { IRecipe } from "./recipe.interface";
+import { Comment } from "../RecipeComments/comment.model";
 import { Recipe } from "./recipe.model";
 
 const createRecipeIntoDB = async (payload: IRecipe, image: any) => {
@@ -118,6 +119,22 @@ const getRecipeFromDB = async (query: Record<string, unknown>) => {
     Recipe.countDocuments(condition),
     Recipe.countDocuments({ isPremium: true }),
   ]);
+
+  // Attach comment counts + rating defaults so cards render complete
+  // without any extra per-card request.
+  const ids = recipes.map((r: any) => String(r._id));
+  const counts = await Comment.aggregate([
+    { $match: { postId: { $in: ids } } },
+    { $group: { _id: "$postId", n: { $sum: 1 } } },
+  ]);
+  const countMap = new Map(counts.map((c: any) => [c._id, c.n]));
+  for (const r of recipes as any[]) {
+    r.commentsCount = countMap.get(String(r._id)) ?? 0;
+    r.upVote = r.upVote ?? 0;
+    r.downVote = r.downVote ?? 0;
+    r.averageRating = r.averageRating ?? 0;
+    r.ratingsCount = r.ratingsCount ?? 0;
+  }
 
   const data = { recipes, dataLength, premiumRecipe };
   feedCache.set(cacheKey, { at: Date.now(), data });
