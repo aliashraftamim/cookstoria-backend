@@ -4,6 +4,7 @@ import AppError from "../../error/appError";
 import { Recipe } from "../Recipe/recipe.model";
 import { User } from "../User/user.model";
 import { Comment } from "./comment.model";
+import { Repost } from "./repost.model";
 import { RecipeComments } from "./recipeComments.modal";
 
 /**
@@ -207,6 +208,34 @@ const deleteComment = async (id: string, user: any) => {
   return { deleted: true, postId: comment.postId };
 };
 
+/** Toggle repost of someone else's post. */
+const toggleRepost = async (postId: string, userId: string) => {
+  const post: any = await Recipe.findById(postId).select("user").lean();
+  if (!post) throw new AppError(404, "Recipe not found");
+  if (String(post.user) === String(userId))
+    throw new AppError(400, "You cannot repost your own recipe");
+  const existing = await Repost.findOne({ postId, userId });
+  let reposted: boolean;
+  if (existing) {
+    await Repost.findByIdAndDelete(existing._id);
+    reposted = false;
+  } else {
+    await Repost.create({ postId, userId });
+    reposted = true;
+  }
+  const repostsCount = await Repost.countDocuments({ postId });
+  return { reposted, repostsCount };
+};
+
+const getMyReposts = async (userId: string, postIds: string[]) => {
+  if (!userId || !Array.isArray(postIds) || postIds.length === 0) return {};
+  const docs = await Repost.find({ userId, postId: { $in: postIds.slice(0, 100) } })
+    .select("postId").lean();
+  const map: Record<string, boolean> = {};
+  for (const d of docs) map[d.postId] = true;
+  return map;
+};
+
 /** One query for the whole feed: current user's vote on many posts. */
 const getMyVotes = async (userId: string, postIds: string[]) => {
   if (!userId || !Array.isArray(postIds) || postIds.length === 0) return {};
@@ -222,6 +251,8 @@ const getMyVotes = async (userId: string, postIds: string[]) => {
 };
 
 export const userOpinionsServices = {
+  toggleRepost,
+  getMyReposts,
   listComments,
   addComment,
   editComment,

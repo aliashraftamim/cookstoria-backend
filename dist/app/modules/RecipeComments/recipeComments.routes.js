@@ -10,6 +10,7 @@ const recipeComments_controller_1 = require("./recipeComments.controller");
 const router = (0, express_1.Router)();
 // Writes require a verified login; the user comes from the token.
 router.post("/my-votes", (0, auth_1.default)(), recipeComments_controller_1.userOpinionsController.myVotes);
+router.post("/repost", (0, auth_1.default)(), recipeComments_controller_1.userOpinionsController.repost);
 router.post("/vote", (0, auth_1.default)(), recipeComments_controller_1.userOpinionsController.vote);
 router.post("/comment", (0, auth_1.default)(), recipeComments_controller_1.userOpinionsController.comment);
 router.post("/create", (0, auth_1.default)(), recipeComments_controller_1.userOpinionsController.createRecipeUserOpinion);

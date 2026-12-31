@@ -19,6 +19,7 @@ const appError_1 = __importDefault(require("../../error/appError"));
 const recipe_model_1 = require("../Recipe/recipe.model");
 const user_model_1 = require("../User/user.model");
 const comment_model_1 = require("./comment.model");
+const repost_model_1 = require("./repost.model");
 const recipeComments_modal_1 = require("./recipeComments.modal");
 /**
  * One "opinion" document per (post, user) holding that user's vote,
@@ -201,6 +202,36 @@ const deleteComment = (id, user) => __awaiter(void 0, void 0, void 0, function* 
     yield comment_model_1.Comment.findByIdAndDelete(id);
     return { deleted: true, postId: comment.postId };
 });
+/** Toggle repost of someone else's post. */
+const toggleRepost = (postId, userId) => __awaiter(void 0, void 0, void 0, function* () {
+    const post = yield recipe_model_1.Recipe.findById(postId).select("user").lean();
+    if (!post)
+        throw new appError_1.default(404, "Recipe not found");
+    if (String(post.user) === String(userId))
+        throw new appError_1.default(400, "You cannot repost your own recipe");
+    const existing = yield repost_model_1.Repost.findOne({ postId, userId });
+    let reposted;
+    if (existing) {
+        yield repost_model_1.Repost.findByIdAndDelete(existing._id);
+        reposted = false;
+    }
+    else {
+        yield repost_model_1.Repost.create({ postId, userId });
+        reposted = true;
+    }
+    const repostsCount = yield repost_model_1.Repost.countDocuments({ postId });
+    return { reposted, repostsCount };
+});
+const getMyReposts = (userId, postIds) => __awaiter(void 0, void 0, void 0, function* () {
+    if (!userId || !Array.isArray(postIds) || postIds.length === 0)
+        return {};
+    const docs = yield repost_model_1.Repost.find({ userId, postId: { $in: postIds.slice(0, 100) } })
+        .select("postId").lean();
+    const map = {};
+    for (const d of docs)
+        map[d.postId] = true;
+    return map;
+});
 /** One query for the whole feed: current user's vote on many posts. */
 const getMyVotes = (userId, postIds) => __awaiter(void 0, void 0, void 0, function* () {
     if (!userId || !Array.isArray(postIds) || postIds.length === 0)
@@ -217,6 +248,8 @@ const getMyVotes = (userId, postIds) => __awaiter(void 0, void 0, void 0, functi
     return map;
 });
 exports.userOpinionsServices = {
+    toggleRepost,
+    getMyReposts,
     listComments,
     addComment,
     editComment,

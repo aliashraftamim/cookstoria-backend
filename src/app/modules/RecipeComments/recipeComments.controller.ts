@@ -61,11 +61,19 @@ const getComments = catchAsync(async (req, res) => {
 });
 
 const myVotes = catchAsync(async (req, res) => {
-  const result = await userOpinionsServices.getMyVotes(uid(req), req.body?.postIds);
-  res.status(200).json({ success: true, message: "My votes", data: result });
+  const [votes, reposts] = await Promise.all([
+    userOpinionsServices.getMyVotes(uid(req), req.body?.postIds),
+    userOpinionsServices.getMyReposts(uid(req), req.body?.postIds),
+  ]);
+  res.status(200).json({ success: true, message: "My votes", data: { votes, reposts } });
+});
+
+const repost = catchAsync(async (req, res) => {
+  const result = await userOpinionsServices.toggleRepost(req.body?.postId, uid(req));
+  res.status(200).json({ success: true, message: "Repost updated", data: result });
 });
 
 export const userOpinionsController = {
-  myVotes, vote, comment, listComments, addComment, editComment, deleteComment,
+  myVotes, repost, vote, comment, listComments, addComment, editComment, deleteComment,
   createRecipeUserOpinion, getComments,
 };

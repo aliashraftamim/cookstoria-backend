@@ -18,6 +18,7 @@ const http_status_1 = __importDefault(require("http-status"));
 const appError_1 = __importDefault(require("../../error/appError"));
 const user_model_1 = require("../User/user.model");
 const comment_model_1 = require("../RecipeComments/comment.model");
+const repost_model_1 = require("../RecipeComments/repost.model");
 const recipe_model_1 = require("./recipe.model");
 const createRecipeIntoDB = (payload, image) => __awaiter(void 0, void 0, void 0, function* () {
     const recipeData = Object.assign(Object.assign({}, payload), { imageUrl: image, createdAt: new Date(), updatedAt: new Date() });
@@ -63,7 +64,7 @@ const updateRecipePartialInfo = (id, query) => __awaiter(void 0, void 0, void 0,
 // Warm-instance cache: the public feed changes rarely, 20s is plenty.
 const feedCache = new Map();
 const getRecipeFromDB = (query) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     const cacheKey = JSON.stringify(query);
     const hit = feedCache.get(cacheKey);
     if (hit && Date.now() - hit.at < 5000)
@@ -105,12 +106,18 @@ const getRecipeFromDB = (query) => __awaiter(void 0, void 0, void 0, function* (
         { $group: { _id: "$postId", n: { $sum: 1 } } },
     ]);
     const countMap = new Map(counts.map((c) => [c._id, c.n]));
+    const repostCounts = yield repost_model_1.Repost.aggregate([
+        { $match: { postId: { $in: ids } } },
+        { $group: { _id: "$postId", n: { $sum: 1 } } },
+    ]);
+    const repostMap = new Map(repostCounts.map((c) => [c._id, c.n]));
     for (const r of recipes) {
         r.commentsCount = (_a = countMap.get(String(r._id))) !== null && _a !== void 0 ? _a : 0;
-        r.upVote = (_b = r.upVote) !== null && _b !== void 0 ? _b : 0;
-        r.downVote = (_c = r.downVote) !== null && _c !== void 0 ? _c : 0;
-        r.averageRating = (_d = r.averageRating) !== null && _d !== void 0 ? _d : 0;
-        r.ratingsCount = (_e = r.ratingsCount) !== null && _e !== void 0 ? _e : 0;
+        r.repostsCount = (_b = repostMap.get(String(r._id))) !== null && _b !== void 0 ? _b : 0;
+        r.upVote = (_c = r.upVote) !== null && _c !== void 0 ? _c : 0;
+        r.downVote = (_d = r.downVote) !== null && _d !== void 0 ? _d : 0;
+        r.averageRating = (_e = r.averageRating) !== null && _e !== void 0 ? _e : 0;
+        r.ratingsCount = (_f = r.ratingsCount) !== null && _f !== void 0 ? _f : 0;
     }
     const data = { recipes, dataLength, premiumRecipe };
     feedCache.set(cacheKey, { at: Date.now(), data });

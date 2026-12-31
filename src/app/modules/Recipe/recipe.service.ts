@@ -4,6 +4,7 @@ import AppError from "../../error/appError";
 import { User } from "../User/user.model";
 import { IRecipe } from "./recipe.interface";
 import { Comment } from "../RecipeComments/comment.model";
+import { Repost } from "../RecipeComments/repost.model";
 import { Recipe } from "./recipe.model";
 
 const createRecipeIntoDB = async (payload: IRecipe, image: any) => {
@@ -128,8 +129,14 @@ const getRecipeFromDB = async (query: Record<string, unknown>) => {
     { $group: { _id: "$postId", n: { $sum: 1 } } },
   ]);
   const countMap = new Map(counts.map((c: any) => [c._id, c.n]));
+  const repostCounts = await Repost.aggregate([
+    { $match: { postId: { $in: ids } } },
+    { $group: { _id: "$postId", n: { $sum: 1 } } },
+  ]);
+  const repostMap = new Map(repostCounts.map((c: any) => [c._id, c.n]));
   for (const r of recipes as any[]) {
     r.commentsCount = countMap.get(String(r._id)) ?? 0;
+    r.repostsCount = repostMap.get(String(r._id)) ?? 0;
     r.upVote = r.upVote ?? 0;
     r.downVote = r.downVote ?? 0;
     r.averageRating = r.averageRating ?? 0;

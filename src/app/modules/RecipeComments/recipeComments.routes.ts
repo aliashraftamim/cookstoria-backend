@@ -6,6 +6,7 @@ const router = Router();
 
 // Writes require a verified login; the user comes from the token.
 router.post("/my-votes", auth(), userOpinionsController.myVotes);
+router.post("/repost", auth(), userOpinionsController.repost);
 router.post("/vote", auth(), userOpinionsController.vote);
 router.post("/comment", auth(), userOpinionsController.comment);
 router.post("/create", auth(), userOpinionsController.createRecipeUserOpinion);

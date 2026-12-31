@@ -60,11 +60,19 @@ const getComments = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, vo
     res.status(200).json({ success: true, message: "Recipe comments successfully retrieved!", data: result });
 }));
 const myVotes = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _e;
-    const result = yield recipeComments_service_1.userOpinionsServices.getMyVotes(uid(req), (_e = req.body) === null || _e === void 0 ? void 0 : _e.postIds);
-    res.status(200).json({ success: true, message: "My votes", data: result });
+    var _e, _f;
+    const [votes, reposts] = yield Promise.all([
+        recipeComments_service_1.userOpinionsServices.getMyVotes(uid(req), (_e = req.body) === null || _e === void 0 ? void 0 : _e.postIds),
+        recipeComments_service_1.userOpinionsServices.getMyReposts(uid(req), (_f = req.body) === null || _f === void 0 ? void 0 : _f.postIds),
+    ]);
+    res.status(200).json({ success: true, message: "My votes", data: { votes, reposts } });
+}));
+const repost = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _g;
+    const result = yield recipeComments_service_1.userOpinionsServices.toggleRepost((_g = req.body) === null || _g === void 0 ? void 0 : _g.postId, uid(req));
+    res.status(200).json({ success: true, message: "Repost updated", data: result });
 }));
 exports.userOpinionsController = {
-    myVotes, vote, comment, listComments, addComment, editComment, deleteComment,
+    myVotes, repost, vote, comment, listComments, addComment, editComment, deleteComment,
     createRecipeUserOpinion, getComments,
 };
