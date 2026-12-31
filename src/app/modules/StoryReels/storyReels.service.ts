@@ -15,7 +15,7 @@ const createUpdateStory = async (payload: IStoryReels, image: string) => {
   const res = await StoryReels.findOneAndUpdate(
     { user },
     {
-      $push: { images: { $each: [image], $position: 0 } },
+      $push: { images: { $each: [image || (payload as any).image], $position: 0 } },
       $set: { updatedAt: new Date().toISOString() },
     },
     { new: true, upsert: true }
