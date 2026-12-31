@@ -42,6 +42,14 @@ app.use(
   }),
 );
 
+// Stripe webhook signature verification needs the exact raw body, so
+// parse that one route as raw BEFORE the JSON parsers below. Every other
+// route keeps the existing JSON/urlencoded parsing unchanged.
+app.use(
+  "/api/v1/marketplace/stripe-webhook",
+  express.raw({ type: "application/json" })
+);
+
 app.use(express.json());
 app.use(cookieParser());
 app.use(bodyParser.json({ limit: "50mb" }));

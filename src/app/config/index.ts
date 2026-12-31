@@ -16,4 +16,9 @@ export default {
   cloudinary_name: process.env.CLOUDINARY_NAME,
   cloudinary_api_key: process.env.CLOUDINARY_API_KEY,
   cloudinary_secret: process.env.CLOUDINARY_SECRET,
+  // Stripe (marketplace card payments). Use test-mode keys (sk_test_...)
+  // until going live; STRIPE_WEBHOOK_SECRET is optional (confirm-payment
+  // is the primary verification path).
+  stripe_secret_key: process.env.STRIPE_SECRET_KEY,
+  stripe_webhook_secret: process.env.STRIPE_WEBHOOK_SECRET,
 };

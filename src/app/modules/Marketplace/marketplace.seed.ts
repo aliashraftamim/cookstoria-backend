@@ -1,4 +1,4 @@
-import { FoodItem } from "./marketplace.model";
+import { Coupon, FoodItem } from "./marketplace.model";
 
 /**
  * Default catalogue so the marketplace is not empty on first run.
@@ -26,4 +26,26 @@ export const seedFoodsIfEmpty = async () => {
   if (count === 0) {
     await FoodItem.insertMany(SEED_FOODS);
   }
+};
+
+/** Built-in coupons. FORKFUL10: 10% off, max ৳150. FIRST50: ৳50 off, min subtotal ৳300. */
+export const SEED_COUPONS = [
+  { code: "FORKFUL10", type: "percent", value: 10, maxDiscount: 150, minSubtotal: 0 },
+  { code: "FIRST50", type: "flat", value: 50, minSubtotal: 300 },
+];
+
+/**
+ * Ensure the built-in coupons exist without resetting usageCount on
+ * coupons that are already in the database ($setOnInsert only).
+ */
+export const seedCoupons = async () => {
+  await Promise.all(
+    SEED_COUPONS.map((coupon) =>
+      Coupon.updateOne(
+        { code: coupon.code },
+        { $setOnInsert: { ...coupon, usageCount: 0, isActive: true } },
+        { upsert: true }
+      )
+    )
+  );
 };

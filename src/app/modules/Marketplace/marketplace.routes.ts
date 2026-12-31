@@ -16,6 +16,23 @@ router.post(
   validateRequest(marketplaceValidation.createFood),
   marketplaceController.createFood
 );
+router.patch(
+  "/foods/:id/availability",
+  auth(),
+  validateRequest(marketplaceValidation.updateAvailability),
+  marketplaceController.updateFoodAvailability
+);
+
+// Coupons
+router.post(
+  "/coupons/validate",
+  auth(),
+  validateRequest(marketplaceValidation.validateCoupon),
+  marketplaceController.validateCoupon
+);
+
+// Stripe webhook (no auth — Stripe is the caller; signature verified in service)
+router.post("/stripe-webhook", marketplaceController.stripeWebhook);
 
 // Orders
 router.post(
@@ -25,14 +42,22 @@ router.post(
   marketplaceController.placeOrder
 );
 router.get("/orders/my", auth(), marketplaceController.getMyOrders);
+router.get("/orders/seller", auth(), marketplaceController.getSellerOrders);
 router.get("/orders/:id", auth(), marketplaceController.getOrderById);
-// Status advance: authenticated; service restricts to order owner or admin.
-// TODO: restrict to admin/seller/rider roles once a rider/seller app exists.
+// Status advance: authenticated; service enforces the transition map and
+// per-status role checks (seller/admin, rider steps simulated, delivery
+// requires the customer's deliveryCode unless admin).
 router.patch(
   "/orders/:id/status",
   auth(),
   validateRequest(marketplaceValidation.updateStatus),
   marketplaceController.updateStatus
+);
+router.patch(
+  "/orders/:id/assign-rider",
+  auth(),
+  validateRequest(marketplaceValidation.assignRider),
+  marketplaceController.assignRider
 );
 router.patch(
   "/orders/:id/tip",
@@ -41,5 +66,30 @@ router.patch(
   marketplaceController.addTip
 );
 router.post("/orders/:id/cancel", auth(), marketplaceController.cancelOrder);
+router.post(
+  "/orders/:id/review",
+  auth(),
+  validateRequest(marketplaceValidation.reviewOrder),
+  marketplaceController.reviewOrder
+);
+
+// Stripe card payments
+router.post(
+  "/orders/:id/payment-intent",
+  auth(),
+  marketplaceController.createPaymentIntent
+);
+router.post(
+  "/orders/:id/tip/payment-intent",
+  auth(),
+  validateRequest(marketplaceValidation.tipPaymentIntent),
+  marketplaceController.createTipPaymentIntent
+);
+router.post(
+  "/orders/:id/confirm-payment",
+  auth(),
+  validateRequest(marketplaceValidation.confirmPayment),
+  marketplaceController.confirmPayment
+);
 
 export const marketplaceRoutes = router;
