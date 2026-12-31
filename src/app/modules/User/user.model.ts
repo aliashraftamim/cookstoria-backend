@@ -19,6 +19,12 @@ const userSchema = new Schema<TUser, UserModel>({
     type: String,
     required: true,
   },
+  bio: {
+    type: String,
+    default: "",
+    trim: true,
+    maxlength: 300,
+  },
   password: {
     type: String,
     required: true,
