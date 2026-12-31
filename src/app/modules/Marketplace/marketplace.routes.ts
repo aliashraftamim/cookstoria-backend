@@ -1,5 +1,5 @@
 import { Router } from "express";
-import auth from "../../middleware/auth";
+import auth, { optionalAuth } from "../../middleware/auth";
 import validateRequest from "../../middleware/validateRequest";
 import { marketplaceController } from "./marketplace.controller";
 import { marketplaceValidation } from "./marketplace.validation";
@@ -7,7 +7,9 @@ import { marketplaceValidation } from "./marketplace.validation";
 const router = Router();
 
 // Public catalogue
-router.get("/foods", marketplaceController.getFoods);
+// optionalAuth: seller menu passes ?includeUnavailable=true to also
+// see its own unavailable foods (never anyone else's).
+router.get("/foods", optionalAuth, marketplaceController.getFoods);
 router.get("/foods/:id", marketplaceController.getFoodById);
 // Seller/admin creates a listing (any logged-in user can sell for now)
 router.post(

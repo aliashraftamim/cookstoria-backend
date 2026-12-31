@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { optionalAuth } from "../../../middleware/auth";
 import { societyMemberController } from "./societyMember.controller";
 
 const router = Router();
@@ -12,7 +13,7 @@ router.get(
 );
 
 // * Get all members for a single society
-router.get("/single/:id", societyMemberController.getSingleSocietyMembersById);
+router.get("/single/:id", optionalAuth, societyMemberController.getSingleSocietyMembersById);
 
 // * get all users by a original userId
 // ! Keep it for quantum

@@ -28,9 +28,9 @@ export const seedFoodsIfEmpty = async () => {
   }
 };
 
-/** Built-in coupons. FORKFUL10: 10% off, max ৳150. FIRST50: ৳50 off, min subtotal ৳300. */
+/** Built-in coupons. SAVORIA10: 10% off, max ৳150. FIRST50: ৳50 off, min subtotal ৳300. */
 export const SEED_COUPONS = [
-  { code: "FORKFUL10", type: "percent", value: 10, maxDiscount: 150, minSubtotal: 0 },
+  { code: "SAVORIA10", type: "percent", value: 10, maxDiscount: 150, minSubtotal: 0 },
   { code: "FIRST50", type: "flat", value: 50, minSubtotal: 300 },
 ];
 
@@ -39,6 +39,12 @@ export const SEED_COUPONS = [
  * coupons that are already in the database ($setOnInsert only).
  */
 export const seedCoupons = async () => {
+  // Rename legacy FORKFUL10 -> SAVORIA10 in existing DBs: the upserts
+  // below add SAVORIA10 (idempotent, $setOnInsert); retire the old code.
+  await Coupon.updateOne(
+    { code: "FORKFUL10" },
+    { $set: { isActive: false } }
+  );
   await Promise.all(
     SEED_COUPONS.map((coupon) =>
       Coupon.updateOne(

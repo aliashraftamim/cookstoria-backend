@@ -36,10 +36,16 @@ const userPasswordChange = catchAsync(async (req, res) => {
 });
 
 const forgatPassword = catchAsync(async (req, res) => {
-  await authServices.requestPasswordReset(req.body?.email);
+  const { emailConfigured } = await authServices.requestPasswordReset(
+    req.body?.email
+  );
   res.status(200).json({
     success: true,
-    message: "If this email has an account, a reset link has been sent.",
+    // Honest message: never claim an email was sent when it was not.
+    // Same wording either way, so account existence is not revealed.
+    message: emailConfigured
+      ? "If this email has an account, a reset link has been sent."
+      : "Password reset by email isn't available yet, so no email was sent. Please try again later or contact the Savoria team.",
     data: null,
   });
 });

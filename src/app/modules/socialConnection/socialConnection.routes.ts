@@ -31,6 +31,7 @@ router.get(
   optionalAuth,
   socialConnectivityController.getFollowingById
 );
-router.get("/follow", socialConnectivityController.getFollowers);
+// Full follow graph dump: authenticated only (was public).
+router.get("/follow", auth(), socialConnectivityController.getFollowers);
 
 export const socialConnectivityRoutes = router;

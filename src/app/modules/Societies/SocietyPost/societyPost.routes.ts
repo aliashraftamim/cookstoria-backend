@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { multerUpload } from "../../../config/multer.config";
 import { parseBody } from "../../../middleware/parseBody";
-import auth from "../../../middleware/auth";
+import auth, { optionalAuth } from "../../../middleware/auth";
 import { societyPostController } from "./societyPost.controller";
 
 const router = Router();
@@ -14,6 +14,6 @@ router.post(
 );
 
 router.post("/poll-vote", auth(), societyPostController.votePoll);
-router.get("/:id", societyPostController.getSocietyPost);
+router.get("/:id", optionalAuth, societyPostController.getSocietyPost);
 
 export const societyPostRoutes = router;

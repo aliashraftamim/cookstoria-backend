@@ -50,7 +50,10 @@ const partialUpdateRecipe = catchAsync(async (req: Request, res: Response) => {
 const getRecipe = catchAsync(async (req: Request, res: Response) => {
   // Public feed data: let Vercel's edge cache serve it for 30s.
   res.setHeader("Cache-Control", "public, s-maxage=5, stale-while-revalidate=30");
-  const result = await recipeService.getRecipeFromDB(req.query);
+  const result = await recipeService.getRecipeFromDB(
+    req.query,
+    (req as any).user
+  );
   res.status(200).json({
     success: true,
     message: "Recipe successfully get!",

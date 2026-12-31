@@ -55,6 +55,28 @@ const normalizeOrder = (order: any) =>
       }
     : order;
 
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Customer secrets must not leak to a non-owner seller: the delivery
+ * code is the customer's OTP and payment intent ids are theirs.
+ * Owner and admin views keep them.
+ */
+const sanitizeOrder = (order: any, viewer: { isOwner: boolean; role?: string }) => {
+  const normalized = normalizeOrder(order);
+  if (!normalized || viewer.isOwner || isAdmin(viewer.role)) return normalized;
+  const {
+    deliveryCode,
+    paymentIntentId,
+    tipPaymentIntentIds,
+    refundedPaymentIntentIds,
+    ...rest
+  } =
+    normalized;
+  return rest;
+};
+
 const findOrderOr404 = async (id: string) => {
   const order: any = await Order.findById(id);
   if (!order) throw new AppError(httpStatus.NOT_FOUND, "Order not found");
@@ -130,22 +152,62 @@ const getStripe = (): Stripe => {
  * manual follow-up and the error is logged.
  */
 const attemptRefund = async (order: any) => {
-  if (order.paymentStatus !== "paid") return;
-  if (order.paymentMethod !== "card" || !order.paymentIntentId) {
+  const tipIntentIds: string[] = [...(order.tipPaymentIntentIds ?? [])];
+  const mainIntentId =
+    order.paymentStatus === "paid" && order.paymentMethod === "card"
+      ? order.paymentIntentId
+      : undefined;
+  if (order.paymentStatus === "paid" && !mainIntentId) {
     // Paid but nothing to refund through Stripe (should not normally happen).
+    order.refundPending = true;
+  }
+  if (!mainIntentId && tipIntentIds.length === 0) return;
+
+  let stripe: Stripe;
+  try {
+    stripe = getStripe();
+  } catch {
     order.refundPending = true;
     return;
   }
-  try {
-    await getStripe().refunds.create({ payment_intent: order.paymentIntentId });
-    order.paymentStatus = "refunded";
-    order.refundPending = false;
-  } catch (err) {
-    console.error(
-      `Stripe refund failed for order ${order._id} (PI ${order.paymentIntentId}):`,
-      err
-    );
-    order.refundPending = true;
+
+  // Refund the order payment and every extra-tip intent. Each is
+  // attempted independently; failures flag refundPending but never
+  // block the cancel/reject. Succeeded tip intents are dropped from
+  // the list so a retry cannot double-refund them.
+  const refundedIds: string[] = [...(order.refundedPaymentIntentIds ?? [])];
+  const remainingTipIds: string[] = [];
+  for (const intentId of tipIntentIds) {
+    if (refundedIds.includes(intentId)) continue;
+    try {
+      await stripe.refunds.create({ payment_intent: intentId });
+      refundedIds.push(intentId);
+    } catch (err) {
+      console.error(
+        `Stripe tip refund failed for order ${order._id} (PI ${intentId}):`,
+        err
+      );
+      remainingTipIds.push(intentId);
+      order.refundPending = true;
+    }
+  }
+  order.tipPaymentIntentIds = remainingTipIds;
+  order.refundedPaymentIntentIds = refundedIds;
+
+  if (mainIntentId && !refundedIds.includes(mainIntentId)) {
+    try {
+      await stripe.refunds.create({ payment_intent: mainIntentId });
+      refundedIds.push(mainIntentId);
+      order.refundedPaymentIntentIds = refundedIds;
+      order.paymentStatus = "refunded";
+      if (remainingTipIds.length === 0) order.refundPending = false;
+    } catch (err) {
+      console.error(
+        `Stripe refund failed for order ${order._id} (PI ${mainIntentId}):`,
+        err
+      );
+      order.refundPending = true;
+    }
   }
 };
 
@@ -189,17 +251,35 @@ const validateCoupon = async (payload: { code: string; subtotal: number }) =>
 
 // ------------------------------------------------------------------- foods
 
-const getFoods = async (query: { search?: string; category?: string }) => {
+const getFoods = async (query: {
+  search?: string;
+  category?: string;
+  /** Seller menu: also include the viewer's own unavailable foods. */
+  includeUnavailable?: boolean;
+  viewerId?: string;
+}) => {
   await seedFoodsIfEmpty();
-  const filter: any = { isAvailable: true };
-  if (query.category && query.category !== "All") filter.category = query.category;
-  if (query.search) {
-    filter.$or = [
-      { name: { $regex: query.search, $options: "i" } },
-      { description: { $regex: query.search, $options: "i" } },
-      { kitchenName: { $regex: query.search, $options: "i" } },
-    ];
+  const and: any[] = [];
+  if (query.includeUnavailable && query.viewerId) {
+    and.push({
+      $or: [{ isAvailable: true }, { seller: query.viewerId }],
+    });
+  } else {
+    and.push({ isAvailable: true });
   }
+  if (query.category && query.category !== "All")
+    and.push({ category: query.category });
+  if (query.search) {
+    const pattern = escapeRegex(query.search);
+    and.push({
+      $or: [
+        { name: { $regex: pattern, $options: "i" } },
+        { description: { $regex: pattern, $options: "i" } },
+        { kitchenName: { $regex: pattern, $options: "i" } },
+      ],
+    });
+  }
+  const filter: any = { $and: and };
   const foods = await FoodItem.find(filter).sort({ rating: -1, createdAt: -1 }).lean();
   return foods.map(normalizeFood);
 };
@@ -365,7 +445,9 @@ const getMyOrders = async (userId: string) => {
 const getSellerOrders = async (userId: string, role: string) => {
   if (isAdmin(role)) {
     const orders = await Order.find({}).sort({ placedAt: -1 }).lean();
-    return orders.map(normalizeOrder);
+    return orders.map((o: any) =>
+      sanitizeOrder(o, { isOwner: String(o.user) === String(userId), role })
+    );
   }
   const myFoods = await FoodItem.find({ seller: userId }).select("_id").lean();
   const orders = await Order.find({
@@ -373,7 +455,10 @@ const getSellerOrders = async (userId: string, role: string) => {
   })
     .sort({ placedAt: -1 })
     .lean();
-  return orders.map(normalizeOrder);
+  // Non-owner sellers must not see the customer's delivery code / PIs.
+  return orders.map((o: any) =>
+    sanitizeOrder(o, { isOwner: String(o.user) === String(userId), role })
+  );
 };
 
 const getOrderById = async (userId: string, role: string, id: string) => {
@@ -383,7 +468,7 @@ const getOrderById = async (userId: string, role: string, id: string) => {
   if (!isAdmin(role) && !actors.isOwner && !actors.isSeller) {
     throw new AppError(httpStatus.FORBIDDEN, "This is not your order");
   }
-  return normalizeOrder(order);
+  return sanitizeOrder(order, { isOwner: actors.isOwner, role });
 };
 
 const updateOrderStatus = async (
@@ -404,6 +489,20 @@ const updateOrderStatus = async (
     throw new AppError(
       httpStatus.BAD_REQUEST,
       `Cannot move order from ${from} to ${status}`
+    );
+  }
+
+  // Unpaid card orders must not be advanced (kitchen would cook for
+  // free); cancelling/rejecting them is still allowed.
+  if (
+    order.paymentMethod === "card" &&
+    order.paymentStatus !== "paid" &&
+    status !== "cancelled" &&
+    status !== "rejected"
+  ) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "This card order is unpaid — it cannot be advanced until payment succeeds"
     );
   }
 
@@ -463,7 +562,7 @@ const updateOrderStatus = async (
   }
 
   await order.save();
-  return normalizeOrder(order.toObject());
+  return sanitizeOrder(order.toObject(), { isOwner: actors.isOwner, role });
 };
 
 const assignRider = async (
@@ -494,7 +593,7 @@ const assignRider = async (
     rating: payload.rating ?? poolRider.rating,
   };
   await order.save();
-  return normalizeOrder(order.toObject());
+  return sanitizeOrder(order.toObject(), { isOwner: actors.isOwner, role });
 };
 
 const addTip = async (userId: string, id: string, amount: number) => {
@@ -628,6 +727,12 @@ const createTipPaymentIntent = async (userId: string, id: string, amount: number
   if (order.status === "cancelled" || order.status === "rejected") {
     throw new AppError(httpStatus.BAD_REQUEST, `Cannot tip a ${order.status} order`);
   }
+  if (order.paymentStatus !== "paid") {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Pay for this card order before adding an extra tip"
+    );
+  }
   const tipAmount = Math.round(amount);
   const stripe = getStripe();
   const intent = await stripe.paymentIntents.create({
@@ -646,6 +751,43 @@ const createTipPaymentIntent = async (userId: string, id: string, amount: number
  * Caller must have verified the intent with Stripe first.
  */
 const applySucceededIntent = async (order: any, intent: Stripe.PaymentIntent) => {
+  if (order.status === "cancelled" || order.status === "rejected") {
+    // Paid after cancellation (e.g. redirect return / late webhook):
+    // refund rather than marking a dead order paid or adding the tip.
+    const alreadyRefunded = (
+      order.refundedPaymentIntentIds ?? []
+    ).includes(intent.id);
+    if (!alreadyRefunded) {
+      try {
+        await getStripe().refunds.create({ payment_intent: intent.id });
+        order.refundedPaymentIntentIds = [
+          ...(order.refundedPaymentIntentIds ?? []),
+          intent.id,
+        ];
+        if (intent.metadata?.type !== "tip") order.paymentStatus = "refunded";
+        order.tipPaymentIntentIds = (order.tipPaymentIntentIds ?? []).filter(
+          (id: string) => id !== intent.id
+        );
+      } catch (err) {
+        console.error(
+          `Stripe refund of late payment failed for order ${order._id} (PI ${intent.id}):`,
+          err
+        );
+        order.refundPending = true;
+        if (
+          intent.metadata?.type === "tip" &&
+          !(order.tipPaymentIntentIds ?? []).includes(intent.id)
+        ) {
+          order.tipPaymentIntentIds = [
+            ...(order.tipPaymentIntentIds ?? []),
+            intent.id,
+          ];
+        }
+      }
+      await order.save();
+    }
+    return order;
+  }
   if (intent.metadata?.type === "tip") {
     if ((order.tipPaymentIntentIds ?? []).includes(intent.id)) return order;
     const tipAmount = Math.round(intent.amount / 100);

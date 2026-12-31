@@ -25,7 +25,17 @@ const getSocietyForConnect = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getSingleSociety = catchAsync(async (req: Request, res: Response) => {
-  const result = await societyServices.getSingleSocietyFromDB(req.params.id);
+  const result = await societyServices.getSingleSocietyFromDB(
+    req.params.id,
+    (req as any).user
+  );
+  if (!result) {
+    return res.status(404).json({
+      success: false,
+      message: "Society not found",
+      data: null,
+    });
+  }
   res.status(200).json({
     success: true,
     message: "Society retrieved successfully",
@@ -34,7 +44,10 @@ const getSingleSociety = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getSociety = catchAsync(async (req: Request, res: Response) => {
-  const result = await societyServices.getSocietyFromDB();
+  const result = await societyServices.getSocietyFromDB(
+    req.query,
+    (req as any).user
+  );
   res.status(200).json({
     success: true,
     message: "Society retrieved successfully!",

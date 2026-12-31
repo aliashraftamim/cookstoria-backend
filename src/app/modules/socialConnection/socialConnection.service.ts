@@ -48,16 +48,48 @@ const assertUserExists = async (userId: string) => {
   return user;
 };
 
-const followersCountOf = async (userId: string) => {
-  const doc = await Follow.findOne({ userId }).select("followers").lean();
-  return doc?.followers?.length ?? 0;
+/** Counts must match the filtered lists: blocked/deleted users are
+ * excluded from follower/following lists, so exclude them here too. */
+const activeUserCount = async (ids: string[]) => {
+  const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return 0;
+  return User.countDocuments({ _id: { $in: valid }, ...ACTIVE_USER });
 };
 
-const followingCountOf = async (userId: string) =>
-  Follow.countDocuments({ followers: userId });
+const followersCountOf = async (userId: string) => {
+  const doc = await Follow.findOne({ userId }).select("followers").lean();
+  return activeUserCount((doc?.followers ?? []).map(String));
+};
+
+const followingCountOf = async (userId: string) => {
+  const docs = await Follow.find({ followers: userId })
+    .select("userId")
+    .lean();
+  return activeUserCount(docs.map((doc) => String(doc.userId)));
+};
+
+/** Follow target must exist and be active (not blocked/deleted). */
+const assertFollowable = async (targetId: string) => {
+  if (!targetId || !Types.ObjectId.isValid(targetId)) {
+    throw new AppError(httpStatus.NOT_FOUND, "User not found!");
+  }
+  const user: any = await User.findById(targetId)
+    .select("status isDeleted")
+    .lean();
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, "User not found!");
+  }
+  if (user.status === "blocked") {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "This user cannot be followed!"
+    );
+  }
+  return user;
+};
 
 const followUser = async (viewerId: string, targetId: string) => {
-  await assertUserExists(targetId);
+  await assertFollowable(targetId);
 
   if (String(viewerId) === String(targetId)) {
     throw new AppError(
@@ -82,7 +114,9 @@ const followUser = async (viewerId: string, targetId: string) => {
 
   return {
     userId: String(targetId),
-    followersCount: updated?.followers?.length ?? 0,
+    followersCount: await activeUserCount(
+      (updated?.followers ?? []).map(String)
+    ),
     followingCount: await followingCountOf(String(targetId)),
     isFollowing: true,
     alreadyFollowing,
@@ -90,7 +124,11 @@ const followUser = async (viewerId: string, targetId: string) => {
 };
 
 const unfollowUser = async (viewerId: string, targetId: string) => {
-  await assertUserExists(targetId);
+  // No active-user check here: unfollowing a now-blocked/deleted user
+  // must still work so the graph can be cleaned up.
+  if (!targetId || !Types.ObjectId.isValid(targetId)) {
+    throw new AppError(httpStatus.NOT_FOUND, "User not found!");
+  }
 
   // Scoped to the target's own Follow doc and removes only the viewer.
   // (Previously this searched unscoped by followers, hitting any record.)
@@ -103,7 +141,9 @@ const unfollowUser = async (viewerId: string, targetId: string) => {
 
   return {
     userId: String(targetId),
-    followersCount: updated?.followers?.length ?? 0,
+    followersCount: await activeUserCount(
+      (updated?.followers ?? []).map(String)
+    ),
     followingCount: await followingCountOf(String(targetId)),
     isFollowing: false,
   };
@@ -200,8 +240,25 @@ const getSuggestions = async (viewerId?: string, limit = 12) => {
   })
     .select("userId followers")
     .lean();
+  const allFollowerIds = followDocs.flatMap((doc) =>
+    (doc.followers ?? []).map(String)
+  );
+  const activeFollowers = await User.find({
+    _id: { $in: [...new Set(allFollowerIds)] },
+    ...ACTIVE_USER,
+  })
+    .select("_id")
+    .lean();
+  const activeFollowerSet = new Set(
+    activeFollowers.map((user) => String(user._id))
+  );
   const countById = new Map(
-    followDocs.map((doc) => [String(doc.userId), doc.followers?.length ?? 0])
+    followDocs.map((doc) => [
+      String(doc.userId),
+      (doc.followers ?? []).filter((id: any) =>
+        activeFollowerSet.has(String(id))
+      ).length,
+    ])
   );
 
   const suggestions = candidates
