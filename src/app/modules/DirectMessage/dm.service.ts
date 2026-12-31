@@ -7,7 +7,11 @@ const pair = (a: string, b: string) => [a, b].sort();
 
 /** People you can message + last message preview. */
 const getConversations = async (userId: string) => {
-  const users = await User.find({ _id: { $ne: userId }, isDeleted: false, status: "active" })
+  const users = await User.find({
+    _id: { $ne: userId }, isDeleted: false, status: "active",
+    username: { $not: /^(test|esc)\d/i },
+    email: { $not: /@example\.com$/i },
+  })
     .select("username profilePicture isPremium")
     .limit(50)
     .lean();
