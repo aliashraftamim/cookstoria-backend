@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { optionalAuth } from "../../middleware/auth";
 import { multerUpload } from "../../config/multer.config";
 import { parseBody } from "../../middleware/parseBody";
 import validateRequest from "../../middleware/validateRequest";
@@ -25,7 +26,7 @@ router.put(
 router.delete("/:id", recipeController.deleteRecipe);
 router.put("/status/:id", recipeController.partialUpdateRecipe);
 
-router.get("/", recipeController.getRecipe);
-router.get("/my-recipe/:id", recipeController.getRecipe);
+router.get("/", optionalAuth, recipeController.getRecipe);
+router.get("/my-recipe/:id", optionalAuth, recipeController.getRecipe);
 
 export const recipeRouters = router;

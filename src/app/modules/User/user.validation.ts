@@ -60,6 +60,7 @@ const userUpdateValidationSchema = z.object({
         success: z.boolean().optional(),
         transaction: z.string().optional(),
         amount: z.number().min(0).optional(),
+        date: z.string().optional(),
       })
       .optional(),
   }),

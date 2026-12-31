@@ -70,10 +70,26 @@ const updateRecipePartialInfo = async (id: string, query: any) => {
     throw new AppError(httpStatus.NOT_FOUND, "Recipe not found!!");
   }
 
-  const res = await Recipe.findByIdAndUpdate(id, query, {
+  // Allowlist + cast query-string booleans ("false" must not be truthy).
+  const allowed: any = {};
+  if (query?.status !== undefined) {
+    if (!["publish", "unpublish"].includes(query.status)) {
+      throw new AppError(httpStatus.BAD_REQUEST, "Invalid status");
+    }
+    allowed.status = query.status;
+  }
+  for (const field of ["isPremium", "isDeleted"]) {
+    if (query?.[field] !== undefined) {
+      allowed[field] = query[field] === "true" || query[field] === true;
+    }
+  }
+  if (!Object.keys(allowed).length) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Nothing to update");
+  }
+
+  const res = await Recipe.findByIdAndUpdate(id, allowed, {
     new: true,
     runValidators: true,
-    upsert: true,
   });
   return res;
 };
@@ -81,26 +97,61 @@ const updateRecipePartialInfo = async (id: string, query: any) => {
 // Warm-instance cache: the public feed changes rarely, 20s is plenty.
 const feedCache = new Map<string, { at: number; data: any }>();
 
-const getRecipeFromDB = async (query: Record<string, unknown>) => {
-  const cacheKey = JSON.stringify(query);
+const getRecipeFromDB = async (
+  query: Record<string, unknown>,
+  actor?: any
+) => {
+  const cacheKey = JSON.stringify({ query, actorId: actor?._id, role: actor?.role });
   const hit = feedCache.get(cacheKey);
   if (hit && Date.now() - hit.at < 5_000) return hit.data;
 
-  const filter: any = { ...query };
-  ["searchTerm", "sort", "limit", "page", "fields"].forEach(
-    (f) => delete filter[f]
-  );
-  // Query-string booleans arrive as strings; Mongoose casts known paths,
-  // but be explicit for the two flags the feed always sends.
-  if (filter.isDeleted !== undefined)
-    filter.isDeleted = filter.isDeleted === "true" || filter.isDeleted === true;
+  // Allowlisted filters only; cuisineType is a legacy alias of cuisine.
+  const raw: any = { ...query };
+  if (raw.cuisine === undefined && raw.cuisineType !== undefined) {
+    raw.cuisine = raw.cuisineType;
+  }
+  const filter: any = {};
+  for (const field of [
+    "_id",
+    "user",
+    "status",
+    "cuisine",
+    "categories",
+    "tags",
+    "dietaryRestrictions",
+  ]) {
+    if (raw[field] !== undefined && raw[field] !== "") filter[field] = raw[field];
+  }
+  for (const field of ["isDeleted", "isPremium"]) {
+    if (raw[field] !== undefined) {
+      filter[field] = raw[field] === "true" || raw[field] === true;
+    }
+  }
+  // A single-recipe lookup must not expose unpublished/deleted recipes
+  // to anyone but the owner or a platform admin.
+  const isSingleLookup = !!filter._id;
+  const canSeeUnpublished = actor?.role === "admin";
+  if (isSingleLookup && !canSeeUnpublished) {
+    filter.$or = [
+      { status: "publish", isDeleted: { $ne: true } },
+      ...(actor?._id ? [{ user: actor._id }] : []),
+    ];
+    delete filter.status;
+    delete filter.isDeleted;
+  }
 
   const searchTerm = (query?.searchTerm as string) || "";
   const condition: any = { ...filter };
   if (searchTerm) {
-    condition.$or = ["title", "ingredients", "tags"].map((field) => ({
+    const searchOr = ["title", "ingredients", "tags"].map((field) => ({
       [field]: { $regex: searchTerm, $options: "i" },
     }));
+    if (condition.$or) {
+      condition.$and = [{ $or: condition.$or }, { $or: searchOr }];
+      delete condition.$or;
+    } else {
+      condition.$or = searchOr;
+    }
   }
 
   const limit = Number(query?.limit) || 0;
@@ -115,7 +166,7 @@ const getRecipeFromDB = async (query: Record<string, unknown>) => {
       .skip((page - 1) * limit)
       .limit(limit)
       .select(fields)
-      .populate("user", "username profilePicture email isPremium")
+      .populate("user", "username profilePicture isPremium")
       .lean(),
     Recipe.countDocuments(condition),
     Recipe.countDocuments({ isPremium: true }),

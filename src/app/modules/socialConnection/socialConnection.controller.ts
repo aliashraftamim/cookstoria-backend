@@ -1,24 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Request, Response } from "express";
-import { Types } from "mongoose";
 import catchAsync from "../../utils/catchAsync";
 import { socialConnectivityServices } from "./socialConnection.service";
 
 const uid = (req: any) => req.user?._id ?? req.user?.id;
 
 /**
- * Viewer for optional-auth GETs: the logged-in user when a valid token
- * was sent (optionalAuth middleware), else a `?viewerId=` fallback for
- * clients that don't attach the token to public requests.
+ * Viewer for optional-auth GETs: only the logged-in user from a valid
+ * token (optionalAuth middleware). No ?viewerId= fallback — that let
+ * anyone impersonate a viewer to read their isFollowing state.
  */
 const viewerIdOf = (req: Request): string | undefined => {
   const fromToken = uid(req);
-  if (fromToken) return String(fromToken);
-  const fromQuery = req.query.viewerId;
-  if (typeof fromQuery === "string" && Types.ObjectId.isValid(fromQuery)) {
-    return fromQuery;
-  }
-  return undefined;
+  return fromToken ? String(fromToken) : undefined;
 };
 
 const createAFollower = catchAsync(async (req: Request, res: Response) => {

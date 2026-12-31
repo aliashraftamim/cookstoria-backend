@@ -66,6 +66,8 @@ const orderSchema = new Schema(
     },
     paymentIntentId: { type: String },
     tipPaymentIntentIds: [{ type: String }],
+    // Intents already refunded (idempotency for webhook/confirm retries)
+    refundedPaymentIntentIds: [{ type: String }],
     refundPending: { type: Boolean, default: false },
     review: {
       rating: { type: Number, min: 1, max: 5 },

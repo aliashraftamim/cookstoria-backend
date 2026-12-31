@@ -7,6 +7,10 @@ const getFoods = catchAsync(async (req: any, res) => {
   const result = await marketplaceService.getFoods({
     search: req.query.search as string | undefined,
     category: req.query.category as string | undefined,
+    includeUnavailable:
+      req.query.includeUnavailable === "true" ||
+      req.query.includeUnavailable === "mine",
+    viewerId: uid(req) ? String(uid(req)) : undefined,
   });
   res.status(200).json({ success: true, message: "Food items", data: result });
 });

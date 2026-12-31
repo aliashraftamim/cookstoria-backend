@@ -1,9 +1,40 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import httpStatus from "http-status";
+import mongoose from "mongoose";
+import AppError from "../../../error/appError";
+import { SocietyMember } from "../SocietyMember/societyMember.model";
+import { SocietyPost } from "../SocietyPost/societyPost.model";
 import { ISocietyComment } from "./SocietyComment.interface";
 import { SocietyPostComment } from "./SocietyComment.model";
 
 const createSocietyPostCommentIntoDB = async (payload: ISocietyComment) => {
-  const result = SocietyPostComment.create(payload);
+  if (!payload?.comment?.trim()) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Comment is empty");
+  }
+  // userId is the society-member record id; guests/non-members have none.
+  const member =
+    payload?.userId && mongoose.isValidObjectId(payload.userId as any)
+      ? await SocietyMember.findById(payload.userId)
+      : null;
+  if (!member) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Join this society to comment"
+    );
+  }
+  // postId is a society post, or a parent comment for replies.
+  const parentExists =
+    payload?.postId &&
+    mongoose.isValidObjectId(payload.postId as any) &&
+    ((await SocietyPost.exists({ _id: payload.postId })) ||
+      (await SocietyPostComment.exists({ _id: payload.postId })));
+  if (!parentExists) {
+    throw new AppError(httpStatus.NOT_FOUND, "Post not found");
+  }
+  const result = await SocietyPostComment.create({
+    ...payload,
+    comment: payload.comment.trim(),
+  });
   return result;
 };
 

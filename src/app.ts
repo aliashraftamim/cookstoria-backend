@@ -16,6 +16,9 @@ import router from "./app/routes";
 const app: Application = express();
 
 const allowedOrigins = [
+  "https://getsavoria.vercel.app",
+  "https://trysavoria.vercel.app",
+  "https://savoria.vercel.app",
   "https://cook-storia-culinary-frontend.vercel.app",
   "http://localhost:3000",
   ...(config.client_url ? config.client_url.split(",").map((url) => url.trim()) : []),
@@ -58,7 +61,7 @@ app.use(bodyParser.urlencoded({ limit: "50mb", extended: true }));
 const healthHandler = (_req: Request, res: Response) => {
   res.status(200).json({
     success: true,
-    message: "Cookstoria Culinary API is running",
+    message: "Savoria API is running",
     database: {
       configured: isDatabaseConfigured(),
       connected: mongoose.connection.readyState === 1,

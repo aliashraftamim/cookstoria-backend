@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import httpStatus, { NOT_FOUND } from "http-status";
+import httpStatus from "http-status";
+import mongoose from "mongoose";
 import AppError from "../../../error/appError";
 import { User } from "../../User/user.model";
 import { Society } from "../Society/society.model";
@@ -8,56 +9,111 @@ import { SocietyMember } from "./societyMember.model";
 
 const createSocietyMemberIntoDB = async (payload: ISocietyMember) => {
   const isUserExist = await User.isUserExistById(payload.userId);
-  const isSocietyExist = await Society.findById(payload.societyId);
-  const isUserExistInSociety = await SocietyMember.findOne({
-    userId: payload.userId,
-    societyId: payload.societyId,
-  });
+  const society: any = mongoose.isValidObjectId(payload.societyId as any)
+    ? await Society.findById(payload.societyId)
+    : null;
 
   if (!isUserExist) {
     throw new AppError(httpStatus.UNAUTHORIZED, "User does not exist!!");
   }
-  if (!isSocietyExist) {
-    throw new AppError(httpStatus.UNAUTHORIZED, "Society does not exist!!");
-  }
-  if (isUserExistInSociety) {
-    throw new Error("User all ready exist in this society!");
+  if (!society || society.isBlocked || society.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, "Society does not exist!!");
   }
 
-  const result = await SocietyMember.create(payload);
-  return result;
+  const existing = await SocietyMember.findOne({
+    userId: payload.userId,
+    societyId: payload.societyId,
+  });
+  // Joining twice is a no-op success, not an error.
+  if (existing) return existing;
+
+  const isAdmin = String(society.admin) === String(payload.userId);
+  if (society.privacyType === "Private" && !isAdmin) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "This is a private society — joining is by invitation only"
+    );
+  }
+
+  return SocietyMember.create({
+    userId: payload.userId,
+    societyId: payload.societyId,
+    role: isAdmin ? "Admin" : "Member",
+  });
 };
 
 // * get all users by a original userId
-// ! Keep it for quantum
 const getMemberByIdFromDB = async (userId: string) => {
-  const result = await SocietyMember.find({ userId }).populate("societyId");
+  if (!mongoose.isValidObjectId(userId)) return [];
+  const result = await SocietyMember.find({ userId })
+    .populate({
+      path: "societyId",
+      match: { isBlocked: { $ne: true }, isDeleted: { $ne: true } },
+    })
+    .lean();
 
-  return result;
+  return result.filter((m: any) => m.societyId);
 };
 
 // * get current login society single user
 const getCurrentSocietyMemberByUserIdFromDB = async (queries: any) => {
-  const { userId, societyId } = queries;
-  const isUserExist = await User.isUserExistById(userId as any);
-  const isSocietyExist = await Society.findById(societyId);
-  if (!isUserExist) {
-    throw new AppError(NOT_FOUND, "user not found!");
+  const { userId, societyId } = queries ?? {};
+  if (
+    !mongoose.isValidObjectId(userId) ||
+    !mongoose.isValidObjectId(societyId)
+  ) {
+    return null;
   }
-  if (!isSocietyExist) {
-    throw new AppError(NOT_FOUND, "Society not found!");
+  const society: any = await Society.findById(societyId);
+  if (!society) return null;
+
+  let result = await SocietyMember.findOne({ userId, societyId }).populate(
+    "userId",
+    "username profilePicture isPremium"
+  );
+
+  // Societies created before admin member records existed: the admin is
+  // a member implicitly — materialize the record so post/comment/vote work.
+  if (!result && String(society.admin) === String(userId)) {
+    result = await SocietyMember.findOneAndUpdate(
+      { userId, societyId },
+      { $set: { role: "Admin" } },
+      { upsert: true, new: true }
+    ).populate("userId", "username profilePicture isPremium");
   }
 
-  const result = await SocietyMember.findOne({
-    userId,
-    societyId,
-  }).populate("userId");
   return result;
 };
 
-// * Get all members for a single society
-const getSingleSocietyMembersBySocietyIdFromDB = async (societyId: string) =>
-  await SocietyMember.find({ societyId }).populate("userId");
+// * Get all members for a single society (private: members/admin only)
+const getSingleSocietyMembersBySocietyIdFromDB = async (
+  societyId: string,
+  actor?: any
+) => {
+  if (!mongoose.isValidObjectId(societyId)) return [];
+  const society: any = await Society.findById(societyId);
+  if (!society || society.isBlocked || society.isDeleted) {
+    if (actor?.role !== "admin") return [];
+  }
+  if (society?.privacyType === "Private" && actor?.role !== "admin") {
+    const actorId = actor?._id ?? actor?.id;
+    const isAdmin = actorId && String(society.admin) === String(actorId);
+    const isMember =
+      actorId &&
+      (await SocietyMember.exists({ societyId, userId: actorId }));
+    if (!isAdmin && !isMember) {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        "This society is private — members are only visible to members"
+      );
+    }
+  }
+
+  return SocietyMember.find({ societyId }).populate(
+    "userId",
+    "username profilePicture isPremium"
+  );
+};
 
 export const societyMemberService = {
   createSocietyMemberIntoDB,

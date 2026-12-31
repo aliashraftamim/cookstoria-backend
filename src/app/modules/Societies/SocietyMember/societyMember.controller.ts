@@ -46,7 +46,8 @@ const getSingleSocietyMembersById = catchAsync(
   async (req: Request, res: Response) => {
     const result =
       await societyMemberService.getSingleSocietyMembersBySocietyIdFromDB(
-        req.params.id
+        req.params.id,
+        (req as any).user
       );
 
     res.status(200).json({

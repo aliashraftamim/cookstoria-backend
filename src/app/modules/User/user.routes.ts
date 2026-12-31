@@ -11,6 +11,8 @@ router.post(
   validateRequest(userValidations.userCreateValidationSchema),
   userController.signupUser
 );
+// Admin-only: create a new admin or promote an existing account by email.
+router.post("/create-admin", auth("admin"), userController.createAdmin);
 router.put(
   "/update-user/:id",
   auth(),

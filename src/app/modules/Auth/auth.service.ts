@@ -103,30 +103,52 @@ const changePasswordIntoDB = async (
 
 /**
  * Forgot password: issue a one-time reset token (stored hashed, 30 min).
- * The token is emailed when SMTP is configured; the response is always
- * generic so it never reveals whether an account exists. A password can
- * only be reset by presenting the token — never by email alone.
+ * A password can only be reset by presenting the token via
+ * POST /auth/reset-password — never by email alone.
+ *
+ * Email delivery needs SMTP env vars (SMTP_HOST, SMTP_USER, SMTP_PASS,
+ * SMTP_FROM) AND a mail transport, neither of which is configured yet.
+ * Until then we log that clearly and report `emailConfigured: false` so
+ * the API/frontend can be honest instead of faking "email sent". The
+ * response never reveals whether an account exists.
  */
+const isResetEmailConfigured = () =>
+  Boolean(
+    process.env.SMTP_HOST &&
+      process.env.SMTP_USER &&
+      process.env.SMTP_PASS &&
+      process.env.SMTP_FROM
+  );
+
 const requestPasswordReset = async (email: string) => {
+  const emailConfigured = isResetEmailConfigured();
   const user: any = await User.findOne({
     email: String(email || "").toLowerCase().trim(),
     isDeleted: false,
   });
   if (user) {
     const token = crypto.randomBytes(32).toString("hex");
-    user.passwordResetToken = crypto
+    const passwordResetToken = crypto
       .createHash("sha256")
       .update(token)
       .digest("hex");
-    user.passwordResetExpires = new Date(Date.now() + 30 * 60 * 1000);
     await User.findByIdAndUpdate(user._id, {
-      passwordResetToken: user.passwordResetToken,
-      passwordResetExpires: user.passwordResetExpires,
+      passwordResetToken,
+      passwordResetExpires: new Date(Date.now() + 30 * 60 * 1000),
     });
-    // TODO: email `token` reset link when SMTP env vars are configured.
-    console.log(`Password reset requested for ${user.email}`);
+    if (emailConfigured) {
+      // SMTP env is present but no mail transport is wired up yet, so
+      // nothing was actually sent — say so in the logs, never fake it.
+      console.error(
+        "[password-reset] SMTP env vars are set but no mail transport is installed; reset email was NOT sent. Wire a transporter to deliver the /reset-password?token= link."
+      );
+    } else {
+      console.warn(
+        "[password-reset] SMTP is not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM); reset email was NOT sent."
+      );
+    }
   }
-  return null;
+  return { emailConfigured: false };
 };
 
 const resetPasswordWithToken = async (payload: {

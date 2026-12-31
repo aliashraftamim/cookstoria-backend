@@ -17,7 +17,10 @@ const createSocietyPost = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getSocietyPost = catchAsync(async (req: Request, res: Response) => {
-  const result = await societyPostService.getSocietyPostFromDB(req.params.id);
+  const result = await societyPostService.getSocietyPostFromDB(
+    req.params.id,
+    (req as any).user
+  );
 
   res.status(200).json({
     success: true,

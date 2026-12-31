@@ -34,8 +34,21 @@ const updateUserProfileInfo: RequestHandler = catchAsync(async (req, res) => {
   });
 });
 
+const createAdmin: RequestHandler = catchAsync(async (req, res) => {
+  const result = await userServices.createOrPromoteAdminIntoDB(req.body);
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: result.promoted
+      ? "User promoted to admin"
+      : "Admin created successfully",
+    data: result,
+  });
+});
+
 export const userController = {
   signupUser,
+  createAdmin,
   updateUserInfo,
   updateUserProfileInfo,
 };
