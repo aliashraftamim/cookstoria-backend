@@ -7,6 +7,7 @@ import { societyRoutes } from "../modules/Societies/Society/society.routes";
 import { societyPostCommentRoutes } from "../modules/Societies/SocietyComment/SocietyComment.routes";
 import { upvoteDownvote } from "../modules/Societies/SocietyLike/upvoteDownvote.routes";
 import { societyMemberRoutes } from "../modules/Societies/SocietyMember/societyMember.routes";
+import { dmRoutes } from "../modules/DirectMessage/dm.routes";
 import { chatRoutes } from "../modules/Societies/SocietyChat/chat.routes";
 import { societyPostRoutes } from "../modules/Societies/SocietyPost/societyPost.routes";
 import { storyReelsRoute } from "../modules/StoryReels/storyReels.routes";
@@ -50,6 +51,10 @@ const appRoutes = [
   {
     path: "/society-post",
     route: societyPostRoutes,
+  },
+  {
+    path: "/dm",
+    route: dmRoutes,
   },
   {
     path: "/society-chat",
