@@ -18,6 +18,13 @@ const societyPostSchema: Schema<ISocietyPost> = new Schema(
     imageUrl: {
       type: String,
     },
+    pollOptions: { type: [String], default: [] },
+    pollVotes: [
+      {
+        userId: { type: Schema.Types.ObjectId, ref: "User" },
+        optionIndex: { type: Number },
+      },
+    ],
   },
   {
     timestamps: true,

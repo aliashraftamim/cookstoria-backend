@@ -27,7 +27,7 @@ const createSocietyPostIntoDB = async (payload: ISocietyPost, image: any) => {
     );
   }
 
-  const result = await SocietyPost.create({ ...payload, imageUrl: image });
+  const result = await SocietyPost.create({ ...payload, imageUrl: image || (payload as any).imageUrl });
 
   return result;
 };
@@ -43,7 +43,22 @@ const getSocietyPostFromDB = async (societyId: string) => {
   return result;
 };
 
+const votePoll = async (postId: string, userId: string, optionIndex: number) => {
+  const post: any = await SocietyPost.findById(postId);
+  if (!post || !post.pollOptions?.length)
+    throw new AppError(httpStatus.NOT_FOUND, "Poll not found");
+  if (optionIndex < 0 || optionIndex >= post.pollOptions.length)
+    throw new AppError(httpStatus.BAD_REQUEST, "Invalid option");
+  post.pollVotes = (post.pollVotes ?? []).filter(
+    (v: any) => String(v.userId) !== String(userId)
+  );
+  post.pollVotes.push({ userId, optionIndex });
+  await post.save();
+  return post;
+};
+
 export const societyPostService = {
+  votePoll,
   createSocietyPostIntoDB,
   getSocietyPostFromDB,
 };

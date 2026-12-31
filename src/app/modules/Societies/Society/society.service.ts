@@ -14,7 +14,7 @@ const createSocietyIntoDB = async (payload: ISociety, image: any) => {
     throw new AppError(httpStatus.UNAUTHORIZED, "User does not exist!");
   }
 
-  const result = await Society.create({ ...payload, coverImage: image });
+  const result = await Society.create({ ...payload, coverImage: image || (payload as any).coverImage });
   return result;
 };
 

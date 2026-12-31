@@ -5,5 +5,7 @@ export interface ISocietyPost {
   userId: ObjectId;
   content?: string;
   imageUrl?: string;
+  pollOptions?: string[];
+  pollVotes?: { userId: ObjectId; optionIndex: number }[];
   createdAt: Date;
 }

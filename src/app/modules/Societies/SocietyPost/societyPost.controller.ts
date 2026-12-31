@@ -26,7 +26,17 @@ const getSocietyPost = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const votePoll = catchAsync(async (req: any, res: Response) => {
+  const result = await societyPostService.votePoll(
+    req.body?.postId,
+    req.user?._id ?? req.user?.id,
+    Number(req.body?.optionIndex)
+  );
+  res.status(200).json({ success: true, message: "Vote counted", data: result });
+});
+
 export const societyPostController = {
   createSocietyPost,
   getSocietyPost,
+  votePoll,
 };
