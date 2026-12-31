@@ -83,7 +83,7 @@ const feedCache = new Map<string, { at: number; data: any }>();
 const getRecipeFromDB = async (query: Record<string, unknown>) => {
   const cacheKey = JSON.stringify(query);
   const hit = feedCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < 20_000) return hit.data;
+  if (hit && Date.now() - hit.at < 5_000) return hit.data;
 
   const filter: any = { ...query };
   ["searchTerm", "sort", "limit", "page", "fields"].forEach(

@@ -66,7 +66,7 @@ const getRecipeFromDB = (query) => __awaiter(void 0, void 0, void 0, function* (
     var _a, _b, _c, _d, _e;
     const cacheKey = JSON.stringify(query);
     const hit = feedCache.get(cacheKey);
-    if (hit && Date.now() - hit.at < 20000)
+    if (hit && Date.now() - hit.at < 5000)
         return hit.data;
     const filter = Object.assign({}, query);
     ["searchTerm", "sort", "limit", "page", "fields"].forEach((f) => delete filter[f]);
