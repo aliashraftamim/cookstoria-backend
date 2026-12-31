@@ -9,6 +9,7 @@ export interface TUser {
   email: string;
   password: string;
   profilePicture: File | null;
+  bio?: string;
   role: TUserRole;
   isDeleted?: boolean;
   status?: "active" | "blocked";

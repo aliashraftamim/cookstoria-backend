@@ -72,4 +72,38 @@ const auth = (...requiredRoles: TUserRole[]) => {
   });
 };
 
+/**
+ * Like auth(), but never rejects: if a valid token is present, req.user
+ * is populated the same way; otherwise the request continues as a guest.
+ * For public endpoints that personalize when logged in (e.g. isFollowing).
+ */
+export const optionalAuth = catchAsync(
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = (req.headers.authorization || "").replace(
+        /^Bearer\s+/i,
+        ""
+      );
+      if (token) {
+        const decoded = jwt.verify(
+          token,
+          config.jwt_access_secret as string
+        ) as JwtPayload;
+        const user = await User.isUserExistByEmail(decoded.email);
+        if (user && !user.isDeleted && user.status !== "blocked") {
+          (req as any).user = {
+            ...decoded,
+            _id: user._id,
+            id: String(user._id),
+            role: user.role,
+          };
+        }
+      }
+    } catch {
+      // Invalid/expired token on a public route = guest, not an error.
+    }
+    next();
+  }
+);
+
 export default auth;
